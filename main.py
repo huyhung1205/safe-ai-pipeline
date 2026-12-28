@@ -31,7 +31,7 @@ from src.prompt.builder import build_prompt
 from src.qa.logic_checker import evaluate_code_logic
 from src.qa.qa_gate import evaluate_qa
 from src.redact.redactor import BLOCKED, classify_and_redact
-from src.runner.model_runner import MODELS, call_model, run_models
+from src.runner.model_runner import MODELS, call_model
 from src.validator.json_validator import validate_output
 
 SAMPLES_PATH = Path("samples/s4_samples.json")
@@ -136,6 +136,7 @@ def run_pipeline(
     generated_at = _utc_now()
 
     redaction_results: list[dict[str, Any]] = []
+    prepared_samples: list[dict[str, Any]] = []
     model_comparison_results: list[dict[str, Any]] = []
     validation_results: list[dict[str, Any]] = []
     qa_results: list[dict[str, Any]] = []
@@ -212,109 +213,140 @@ def run_pipeline(
             print(f"  -> REDACT BLOCKED: {redaction_actions} (stopped, LLM not called)", flush=True)
             continue
 
-        # Steps 3–4: Prompt Builder (B)
+        # Steps 3–4: Prompt Builder (B) — chuẩn bị sẵn để chạy gom theo từng model
         prompt_res = build_prompt(task_type, sanitized_input)
-        prompt_template = prompt_res["prompt_template"]
-        prompt_rendered = prompt_res["prompt_rendered"]
-
-        # Step 5: Model Runner (B) — Gemma 4 & Qwen 3.5
-        print(f"  -> Running models with template={prompt_template}...", flush=True)
-        raw_model_outputs = run_models(prompt_rendered)
-
-        per_model_outputs: dict[str, Any] = {}
-        per_model_validation: dict[str, Any] = {}
-        per_model_qa: dict[str, Any] = {}
-
-        for short_name, model_id in MODELS.items():
-            # Step 6: JSON Validator (C) + retry <= 1
-            final_output, val_res, retries = _validate_with_retry(
-                short_name=short_name,
-                model_id=model_id,
-                prompt_rendered=prompt_rendered,
-                model_output=raw_model_outputs[short_name],
-            )
-            per_model_outputs[short_name] = {
-                "model_id": final_output.get("model_id", model_id),
-                "raw": final_output.get("raw", ""),
-                "latency_ms": final_output.get("latency_ms", 0),
-                "error": final_output.get("error"),
-                "retries": retries,
-            }
-            per_model_validation[short_name] = val_res
-
-            # Step 7: QA Gate (C) — kiểm tra logic thực tế của code AI trước khi gọi evaluate_qa()
-            if val_res["valid"]:
-                logic_passed, logic_mode, logic_detail = evaluate_code_logic(
-                    raw_input=sanitized_input,
-                    parsed=val_res["parsed"],
-                )
-            else:
-                logic_passed, logic_mode, logic_detail = (
-                    False,
-                    "skipped_invalid_json",
-                    "JSON validation failed",
-                )
-            qa_res = evaluate_qa(val_res, logic_passed)
-            per_model_qa[short_name] = {
-                **qa_res,
-                "logic_check_mode": logic_mode,
-                "logic_detail": logic_detail,
-            }
-
-            # Step 8: Audit Log (A)
-            log_audit(
-                {
-                    "timestamp": _utc_now(),
-                    "request_id": request_id,
-                    "guard_status": guard_status,
-                    "redaction_actions": redaction_actions,
-                    "prompt_template": prompt_template,
-                    "model": short_name,
-                    "decision": qa_res["decision"],
-                    "attribution": DEFAULT_ATTRIBUTION,
-                },
-                path=str(AUDIT_LOG_PATH),
-            )
-            print(
-                f"  -> [{short_name}] latency={final_output.get('latency_ms', 0)}ms "
-                f"valid={val_res['valid']} retries={retries} decision={qa_res['decision']} "
-                f"error={final_output.get('error')}",
-                flush=True,
-            )
-            if is_custom:
-                print(f"\n=== [{short_name}] Summary ===", flush=True)
-                print(f"  guard_status : {guard_status}", flush=True)
-                print(f"  valid        : {val_res['valid']}", flush=True)
-                print(f"  logic_check  : {logic_mode} ({logic_detail})", flush=True)
-                print(f"  decision     : {qa_res['decision']}", flush=True)
-                print(f"  latency_ms   : {final_output.get('latency_ms', 0)}", flush=True)
-                if val_res["valid"] and isinstance(val_res["parsed"], dict):
-                    parsed = val_res["parsed"]
-                    print(f"  summary      : {parsed.get('summary', '')}", flush=True)
-                    print(f"  code         : {parsed.get('code', '')}", flush=True)
-                    print(f"  reason       : {parsed.get('reason', '')}", flush=True)
-                else:
-                    print(f"  errors       : {val_res['errors']}", flush=True)
-
-        model_comparison_results.append({
+        prepared_samples.append({
             "request_id": request_id,
             "scenario": sample_scenario,
             "task_type": task_type,
             "guard_status": guard_status,
-            "prompt_template": prompt_template,
-            "model_outputs": per_model_outputs,
+            "redaction_actions": redaction_actions,
+            "sanitized_input": sanitized_input,
+            "prompt_template": prompt_res["prompt_template"],
+            "prompt_rendered": prompt_res["prompt_rendered"],
+        })
+        print(f"  -> Prepared prompt template={prompt_res['prompt_template']}", flush=True)
+
+    # Steps 5–8: Chạy hết mọi prompt cho từng model (kèm retry ngay tại chỗ)
+    # để LM Studio chỉ load/unload đúng 1 lần mỗi model.
+    per_sample_outputs: dict[str, dict[str, Any]] = {
+        item["request_id"]: {} for item in prepared_samples
+    }
+    per_sample_validation: dict[str, dict[str, Any]] = {
+        item["request_id"]: {} for item in prepared_samples
+    }
+    per_sample_qa: dict[str, dict[str, Any]] = {
+        item["request_id"]: {} for item in prepared_samples
+    }
+
+    if prepared_samples:
+        for short_name, model_id in MODELS.items():
+            print(
+                f"\n=== Model pass: {short_name} ({model_id}) — {len(prepared_samples)} prompt(s) ===",
+                flush=True,
+            )
+            for item in prepared_samples:
+                request_id = item["request_id"]
+                guard_status = item["guard_status"]
+                redaction_actions = item["redaction_actions"]
+                sanitized_input = item["sanitized_input"]
+                prompt_template = item["prompt_template"]
+                prompt_rendered = item["prompt_rendered"]
+
+                # Step 5: Model Runner (B)
+                raw_out = call_model(model_id=model_id, prompt=prompt_rendered)
+
+                # Step 6: JSON Validator (C) + retry <= 1 ngay khi model còn đang load
+                final_output, val_res, retries = _validate_with_retry(
+                    short_name=short_name,
+                    model_id=model_id,
+                    prompt_rendered=prompt_rendered,
+                    model_output=raw_out,
+                )
+                per_sample_outputs[request_id][short_name] = {
+                    "model_id": final_output.get("model_id", model_id),
+                    "raw": final_output.get("raw", ""),
+                    "latency_ms": final_output.get("latency_ms", 0),
+                    "error": final_output.get("error"),
+                    "retries": retries,
+                }
+                per_sample_validation[request_id][short_name] = val_res
+
+                # Step 7: QA Gate (C) — kiểm tra logic thực tế của code AI trước khi gọi evaluate_qa()
+                if val_res["valid"]:
+                    logic_passed, logic_mode, logic_detail = evaluate_code_logic(
+                        raw_input=sanitized_input,
+                        parsed=val_res["parsed"],
+                    )
+                else:
+                    logic_passed, logic_mode, logic_detail = (
+                        False,
+                        "skipped_invalid_json",
+                        "JSON validation failed",
+                    )
+                qa_res = evaluate_qa(val_res, logic_passed)
+                per_sample_qa[request_id][short_name] = {
+                    **qa_res,
+                    "logic_check_mode": logic_mode,
+                    "logic_detail": logic_detail,
+                }
+
+                # Step 8: Audit Log (A)
+                log_audit(
+                    {
+                        "timestamp": _utc_now(),
+                        "request_id": request_id,
+                        "guard_status": guard_status,
+                        "redaction_actions": redaction_actions,
+                        "prompt_template": prompt_template,
+                        "model": short_name,
+                        "decision": qa_res["decision"],
+                        "attribution": DEFAULT_ATTRIBUTION,
+                    },
+                    path=str(AUDIT_LOG_PATH),
+                )
+                print(
+                    f"  -> [{request_id} | {short_name}] latency={final_output.get('latency_ms', 0)}ms "
+                    f"valid={val_res['valid']} retries={retries} decision={qa_res['decision']} "
+                    f"error={final_output.get('error')}",
+                    flush=True,
+                )
+                if is_custom:
+                    print(f"\n=== [{short_name}] Summary ===", flush=True)
+                    print(f"  guard_status : {guard_status}", flush=True)
+                    print(f"  valid        : {val_res['valid']}", flush=True)
+                    print(f"  logic_check  : {logic_mode} ({logic_detail})", flush=True)
+                    print(f"  decision     : {qa_res['decision']}", flush=True)
+                    print(f"  latency_ms   : {final_output.get('latency_ms', 0)}", flush=True)
+                    if val_res["valid"] and isinstance(val_res["parsed"], dict):
+                        parsed = val_res["parsed"]
+                        print(f"  summary      : {parsed.get('summary', '')}", flush=True)
+                        print(f"  code         : {parsed.get('code', '')}", flush=True)
+                        print(f"  reason       : {parsed.get('reason', '')}", flush=True)
+                    else:
+                        print(f"  errors       : {val_res['errors']}", flush=True)
+
+    for item in prepared_samples:
+        request_id = item["request_id"]
+        model_comparison_results.append({
+            "request_id": request_id,
+            "scenario": item["scenario"],
+            "task_type": item["task_type"],
+            "guard_status": item["guard_status"],
+            "prompt_template": item["prompt_template"],
+            "model_outputs": per_sample_outputs[request_id],
         })
         validation_results.append({
             "request_id": request_id,
-            "scenario": sample_scenario,
-            "prompt_template": prompt_template,
-            "results": per_model_validation,
+            "scenario": item["scenario"],
+            "prompt_template": item["prompt_template"],
+            "results": per_sample_validation[request_id],
         })
         qa_results.append({
             "request_id": request_id,
-            "scenario": sample_scenario,
-            "prompt_template": prompt_template,
-            "results": per_model_qa,
+            "scenario": item["scenario"],
+            "prompt_template": item["prompt_template"],
+            "results": per_sample_qa[request_id],
         })
 
     # Export 4 JSON evidence files into reports/
