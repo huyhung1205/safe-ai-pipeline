@@ -95,7 +95,7 @@ python main.py --scenario safe      # Chỉ 4 mẫu safe (M01, M08, M09, M10)
 python main.py --scenario redacted  # Chỉ 4 mẫu redacted (M02, M03, M04, M06)
 python main.py --scenario blocked   # Chỉ 2 mẫu blocked (M05, M07) — không gọi LLM
 
-# Test nhanh 1 yêu cầu trực tiếp từ terminal — đủ 3 loại (KHÔNG ghi đè 4 file JSON trong reports/)
+# Test nhanh 1 yêu cầu trực tiếp từ terminal — đủ 3 loại (đều xuất đầy đủ báo cáo vào reports/)
 python main.py --task review --input "Review ham calculate_discount(amount, date)"                                    # safe
 python main.py --task debug --input "Debug DB: user=admin@fpt.com, phone=0912345678, api_key=sk-1234567890abcdef"    # redacted
 python main.py --task generate --input "secret confidential proprietary key"                                         # blocked (dừng ngay trước LLM)
