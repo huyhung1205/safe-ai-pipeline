@@ -42,7 +42,7 @@ python -m pip install -r requirements.txt
 
 ```powershell
 # Chạy toàn bộ unit test (pytest)
-pytest -v
+python -m pytest -v
 
 # Chạy Guard + Redact qua 10 mẫu M01–M10 và xuất reports/redaction_log.json
 python -m src.redact
