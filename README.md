@@ -95,6 +95,10 @@ python main.py --scenario safe      # Chỉ 4 mẫu safe (M01, M08, M09, M10)
 python main.py --scenario redacted  # Chỉ 4 mẫu redacted (M02, M03, M04, M06)
 python main.py --scenario blocked   # Chỉ 2 mẫu blocked (M05, M07) — không gọi LLM
 
+# Test nhanh 1 yêu cầu trực tiếp từ terminal (KHÔNG ghi đè 4 file JSON trong reports/)
+python main.py --task review --input "Review ham calculate_discount(amount, date)"
+python main.py --task generate --input "secret confidential proprietary key"  # Dừng ngay trước LLM
+
 # Chạy kiểm tra độc lập từng module
 python -m src.redact                # Guard + Redact trên 10 mẫu M01–M10
 python -m src.prompt.builder        # Test load/render 3 prompt templates
@@ -156,7 +160,7 @@ Số liệu lấy trực tiếp từ các file evidence trong `reports/` (lần 
 | `reports/model_comparison.json` | Ghi đè (snapshot) | Bước 5–6 (`main.py`) | Output thô (`raw`), `latency_ms`, `error`, `retries` của `gemma-4` và `qwen-3.5` cho 8 mẫu không bị chặn. |
 | `reports/json_validation.json` | Ghi đè (snapshot) | Bước 6 (`main.py`) | Trạng thái `valid`, danh sách `errors`, số lần `retries` và object JSON đã parse (`parsed`) cho từng model. |
 | `reports/qa_log.json` | Ghi đè (snapshot) | Bước 7 (`main.py`) | Trạng thái `syntax`, `logic`, `decision` (`Accept / Fix / Reject`), `logic_check_mode: "reference_oracle"` và `oracle_passed`. |
-| `reports/audit_log.jsonl` | **Ghi nối (append)** | Bước 8 (`log_audit`) | Lịch sử JSONL gồm đúng 8 trường (`timestamp`, `request_id`, `guard_status`, `redaction_actions`, `prompt_template`, `model`, `decision`, `attribution`). Hiện có **20 dòng** (2 dòng từ lần chạy thử `--scenario blocked` + 18 dòng từ lần chạy `--scenario all`). |
+| `reports/audit_log.jsonl` | **Ghi nối (append)** | Bước 8 (`log_audit`) | Lịch sử JSONL gồm đúng 8 trường (`timestamp`, `request_id`, `guard_status`, `redaction_actions`, `prompt_template`, `model`, `decision`, `attribution`). |
 
 ---
 
