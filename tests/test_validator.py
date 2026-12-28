@@ -106,7 +106,6 @@ def test_all_required_fields(field: str) -> None:
 
 @pytest.mark.parametrize(("field", "minimum", "maximum"), [
     ("summary", 5, 300),
-    ("code", 1, 10_000),
     ("reason", 5, 500),
 ])
 def test_length_boundaries(field: str, minimum: int, maximum: int) -> None:
@@ -119,6 +118,28 @@ def test_length_boundaries(field: str, minimum: int, maximum: int) -> None:
         assert result["valid"] is False
         assert result["parsed"] is None
         assert any(error.startswith("length error") and field in error for error in result["errors"])
+
+
+@pytest.mark.parametrize("task_type", ["debug", "review", "generate"])
+@pytest.mark.parametrize("length", [0, 1, 10_000, 10_001])
+def test_code_length_by_task(task_type: str, length: int) -> None:
+    payload = _valid_payload() | {"task_type": task_type, "code": "x" * length}
+    result = validate_output(json.dumps(payload))
+    if length > 10_000 or (task_type == "generate" and length == 0):
+        assert result["valid"] is False
+        assert result["parsed"] is None
+        assert any(err.startswith("length error at 'code'") for err in result["errors"])
+    else:
+        assert result == {"valid": True, "errors": [], "parsed": payload}
+
+
+@pytest.mark.parametrize("task_type", ["debug", "review", "generate"])
+def test_code_must_be_a_string(task_type: str) -> None:
+    payload = _valid_payload() | {"task_type": task_type, "code": None}
+    result = validate_output(json.dumps(payload))
+    assert result["valid"] is False
+    assert result["parsed"] is None
+    assert any("type" in err and "code" in err for err in result["errors"])
 
 
 @pytest.mark.parametrize("raw", ["", "[]", "null", "true", '"string"', "```json\n{}\n```", "{}{}"])

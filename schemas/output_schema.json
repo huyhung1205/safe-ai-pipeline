@@ -18,9 +18,8 @@
     },
     "code": {
       "type": "string",
-      "minLength": 1,
       "maxLength": 10000,
-      "description": "Đoạn mã đầu ra."
+      "description": "Đoạn mã đầu ra. Chỉ debug và review được phép trả về chuỗi rỗng."
     },
     "reason": {
       "type": "string",
@@ -28,5 +27,12 @@
       "maxLength": 500,
       "description": "Giải thích lý do hoặc căn cứ kỹ thuật."
     }
+  },
+  "if": {
+    "required": ["task_type"],
+    "properties": { "task_type": { "const": "generate" } }
+  },
+  "then": {
+    "properties": { "code": { "minLength": 1 } }
   }
 }
