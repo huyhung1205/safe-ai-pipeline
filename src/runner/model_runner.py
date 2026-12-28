@@ -8,6 +8,8 @@ LM_STUDIO_URL = "http://localhost:1234/api/v1/chat"
 MODELS = {
     "gemma-4": "google/gemma-4-e4b",
     "qwen-3.5": "qwen/qwen3.5-9b",
+    "max_output_tokens": 350,   # Ép trả JSON gọn, không sinh lan man
+    "temperature": 0.1,         # Ổn định JSON hơn -> giảm retry 1/1
 }
 
 
