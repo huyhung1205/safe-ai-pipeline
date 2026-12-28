@@ -1,6 +1,6 @@
 # TASK B — Prompt Library, 2-Model Runner & Tích hợp
 
-- **Người phụ trách:** Thành viên B
+- **Người phụ trách:** Phan Huy Hùng
 - **Branch Git:** `main`
 - **Model local có sẵn trên máy:** `google/gemma-4-e4b` và `qwen/qwen3.5-9b` (LM Studio endpoint `http://localhost:1234/v1/chat/completions`).
 - **Tái sử dụng:** Session 2 (so sánh 2 model), Session 7 (Role/Context/Task + delimiters), Session 8 (3 mẫu chuẩn hóa biến).
