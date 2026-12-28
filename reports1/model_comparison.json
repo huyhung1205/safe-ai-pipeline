@@ -1,0 +1,10 @@
+{
+  "generated_at": "2026-12-28T09:42:14+00:00",
+  "generated_by": "python main.py --task generate --input <cli>",
+  "models": {
+    "gemma-4": "google/gemma-4-e4b",
+    "qwen-3.5": "qwen/qwen3.5-9b"
+  },
+  "total_llm_requests": 0,
+  "results": []
+}
