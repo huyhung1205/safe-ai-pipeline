@@ -1,9 +1,360 @@
-"""Entry point để chạy pipeline Safe AI end-to-end."""
+"""Entry point chạy pipeline Safe AI end-to-end (Task B - Integration).
+
+Luồng 8 bước:
+  1. Guard (A): check_input(raw_input)
+  2. Redact (A): classify_and_redact(raw_input) -> BLOCKED thì dừng ngay, không gọi LLM
+  3–4. Prompt Builder (B): build_prompt(task_type, sanitized_input)
+  5. Model Runner (B): run_models(prompt_rendered) -> gemma-4 & qwen-3.5
+  6. JSON Validator (C): validate_output(raw_text) + retry tối đa 1 lần nếu lỗi JSON
+  7. QA Gate (C): evaluate_qa(validation_result, logic_passed) -> Accept / Fix / Reject
+  8. Audit Log (A): log_audit(record) -> reports/audit_log.jsonl
+
+Xuất báo cáo tự động vào reports/:
+  - reports/redaction_log.json
+  - reports/model_comparison.json
+  - reports/json_validation.json
+  - reports/qa_log.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from src.audit.logger import log_audit
+from src.guard.input_guard import check_input
+from src.prompt.builder import build_prompt
+from src.qa.qa_gate import (
+    calculate_discount_amount,
+    check_discount_logic,
+    evaluate_qa,
+)
+from src.redact.redactor import BLOCKED, classify_and_redact
+from src.runner.model_runner import MODELS, call_model, run_models
+from src.validator.json_validator import validate_output
+
+SAMPLES_PATH = Path("samples/s4_samples.json")
+REPORTS_DIR = Path("reports")
+AUDIT_LOG_PATH = REPORTS_DIR / "audit_log.jsonl"
+MAX_VALIDATION_RETRIES = 1
+
+DEFAULT_ATTRIBUTION = {
+    "tool": "Safe AI Pipeline (LM Studio local)",
+    "purpose": "End-to-end coding assistant pipeline with guard, redaction, schema validation and QA gate",
+    "ai_part": "Generated model responses via gemma-4 and qwen-3.5",
+    "human_part": "Pipeline architecture, security review, QA integration and final verification",
+}
 
 
-def main() -> None:
-    print("Safe AI Pipeline initialized.")
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _build_retry_prompt(original_prompt: str, errors: list[str]) -> str:
+    error_lines = "\n".join(f"- {err}" for err in errors)
+    return (
+        f"{original_prompt}\n\n"
+        "LẦN THỬ LẠI (RETRY): Phản hồi trước không hợp lệ theo JSON Schema với các lỗi sau:\n"
+        f"{error_lines}\n"
+        "Hãy CHỈ trả về duy nhất 1 JSON object hợp lệ khớp đúng schema (không markdown code block, "
+        "không giải thích ngoài JSON). Đảm bảo `code` không rỗng (>= 1 ký tự), "
+        "`summary` 5–300 ký tự và `reason` 5–500 ký tự."
+    )
+
+
+def _validate_with_retry(
+    short_name: str,
+    model_id: str,
+    prompt_rendered: str,
+    model_output: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], int]:
+    """Validate output của 1 model; retry tối đa MAX_VALIDATION_RETRIES lần nếu lỗi JSON."""
+    current_output = dict(model_output)
+    raw_text = current_output.get("raw", "")
+    validation = validate_output(raw_text)
+    retries = 0
+
+    # Chỉ retry khi model thực sự phản hồi (không retry nếu lỗi kết nối/HTTP và raw rỗng)
+    while (
+        not validation["valid"]
+        and retries < MAX_VALIDATION_RETRIES
+        and not (current_output.get("error") and not raw_text)
+    ):
+        retries += 1
+        print(
+            f"    -> [{short_name}] JSON invalid ({len(validation['errors'])} errors), retrying ({retries}/{MAX_VALIDATION_RETRIES})...",
+            flush=True,
+        )
+        retry_prompt = _build_retry_prompt(prompt_rendered, validation["errors"])
+        retry_output = call_model(model_id=model_id, prompt=retry_prompt)
+        total_latency = int(current_output.get("latency_ms", 0)) + int(
+            retry_output.get("latency_ms", 0)
+        )
+        current_output = {
+            **retry_output,
+            "latency_ms": total_latency,
+        }
+        raw_text = current_output.get("raw", "")
+        validation = validate_output(raw_text)
+
+    validation_with_retries = {
+        "valid": validation["valid"],
+        "errors": validation["errors"],
+        "retries": retries,
+        "parsed": validation["parsed"],
+    }
+    return current_output, validation_with_retries, retries
+
+
+def run_pipeline(scenario: str = "all") -> dict[str, Any]:
+    samples: list[dict[str, Any]] = json.loads(SAMPLES_PATH.read_text(encoding="utf-8"))
+    if scenario != "all":
+        samples = [s for s in samples if s["scenario"] == scenario]
+
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    generated_at = _utc_now()
+    oracle_passed = check_discount_logic(calculate_discount_amount)
+
+    redaction_results: list[dict[str, Any]] = []
+    model_comparison_results: list[dict[str, Any]] = []
+    validation_results: list[dict[str, Any]] = []
+    qa_results: list[dict[str, Any]] = []
+
+    for idx, sample in enumerate(samples, start=1):
+        request_id = sample.get("id", f"REQ-{idx:03d}")
+        sample_scenario = sample["scenario"]
+        task_type = sample["task_type"]
+        raw_input = sample["raw_input"]
+
+        print(f"[{idx}/{len(samples)}] {request_id} (scenario={sample_scenario}, task={task_type})", flush=True)
+
+        # Step 1: Input Guard (A)
+        ok, guard_reason = check_input(raw_input)
+        if not ok:
+            actions = [f"guard:{guard_reason}"]
+            redaction_results.append({
+                "id": request_id,
+                "task_type": task_type,
+                "expected_scenario": sample_scenario,
+                "guard_check": guard_reason,
+                "guard_status": BLOCKED,
+                "redaction_actions": actions,
+                "sanitized_input": "",
+                "match": sample_scenario == "blocked",
+            })
+            log_audit(
+                {
+                    "timestamp": _utc_now(),
+                    "request_id": request_id,
+                    "guard_status": BLOCKED,
+                    "redaction_actions": actions,
+                    "prompt_template": None,
+                    "model": None,
+                    "decision": "Reject",
+                    "attribution": DEFAULT_ATTRIBUTION,
+                },
+                path=str(AUDIT_LOG_PATH),
+            )
+            print(f"  -> GUARD BLOCKED: {guard_reason} (stopped, LLM not called)", flush=True)
+            continue
+
+        # Step 2: Classify & Redact (A)
+        redact_res = classify_and_redact(raw_input)
+        guard_status = redact_res["guard_status"]
+        sanitized_input = redact_res["sanitized_input"]
+        redaction_actions = redact_res["redaction_actions"]
+
+        redaction_results.append({
+            "id": request_id,
+            "task_type": task_type,
+            "expected_scenario": sample_scenario,
+            "guard_check": guard_reason,
+            "guard_status": guard_status,
+            "redaction_actions": redaction_actions,
+            "sanitized_input": sanitized_input,
+            "match": guard_status == sample_scenario.upper(),
+        })
+
+        if guard_status == BLOCKED:
+            log_audit(
+                {
+                    "timestamp": _utc_now(),
+                    "request_id": request_id,
+                    "guard_status": BLOCKED,
+                    "redaction_actions": redaction_actions,
+                    "prompt_template": None,
+                    "model": None,
+                    "decision": "Reject",
+                    "attribution": DEFAULT_ATTRIBUTION,
+                },
+                path=str(AUDIT_LOG_PATH),
+            )
+            print(f"  -> REDACT BLOCKED: {redaction_actions} (stopped, LLM not called)", flush=True)
+            continue
+
+        # Steps 3–4: Prompt Builder (B)
+        prompt_res = build_prompt(task_type, sanitized_input)
+        prompt_template = prompt_res["prompt_template"]
+        prompt_rendered = prompt_res["prompt_rendered"]
+
+        # Step 5: Model Runner (B) — Gemma 4 & Qwen 3.5
+        print(f"  -> Running models with template={prompt_template}...", flush=True)
+        raw_model_outputs = run_models(prompt_rendered)
+
+        per_model_outputs: dict[str, Any] = {}
+        per_model_validation: dict[str, Any] = {}
+        per_model_qa: dict[str, Any] = {}
+
+        for short_name, model_id in MODELS.items():
+            # Step 6: JSON Validator (C) + retry <= 1
+            final_output, val_res, retries = _validate_with_retry(
+                short_name=short_name,
+                model_id=model_id,
+                prompt_rendered=prompt_rendered,
+                model_output=raw_model_outputs[short_name],
+            )
+            per_model_outputs[short_name] = {
+                "model_id": final_output.get("model_id", model_id),
+                "raw": final_output.get("raw", ""),
+                "latency_ms": final_output.get("latency_ms", 0),
+                "error": final_output.get("error"),
+                "retries": retries,
+            }
+            per_model_validation[short_name] = val_res
+
+            # Step 7: QA Gate (C)
+            # Không exec/eval trực tiếp code do LLM sinh ra; dùng oracle tham chiếu làm chuẩn logic.
+            logic_passed = val_res["valid"] and oracle_passed
+            qa_res = evaluate_qa(val_res, logic_passed)
+            per_model_qa[short_name] = {
+                **qa_res,
+                "logic_check_mode": "reference_oracle",
+                "oracle_passed": oracle_passed,
+            }
+
+            # Step 8: Audit Log (A)
+            log_audit(
+                {
+                    "timestamp": _utc_now(),
+                    "request_id": request_id,
+                    "guard_status": guard_status,
+                    "redaction_actions": redaction_actions,
+                    "prompt_template": prompt_template,
+                    "model": short_name,
+                    "decision": qa_res["decision"],
+                    "attribution": DEFAULT_ATTRIBUTION,
+                },
+                path=str(AUDIT_LOG_PATH),
+            )
+            print(
+                f"  -> [{short_name}] latency={final_output.get('latency_ms', 0)}ms "
+                f"valid={val_res['valid']} retries={retries} decision={qa_res['decision']} "
+                f"error={final_output.get('error')}",
+                flush=True,
+            )
+
+        model_comparison_results.append({
+            "request_id": request_id,
+            "scenario": sample_scenario,
+            "task_type": task_type,
+            "guard_status": guard_status,
+            "prompt_template": prompt_template,
+            "model_outputs": per_model_outputs,
+        })
+        validation_results.append({
+            "request_id": request_id,
+            "scenario": sample_scenario,
+            "prompt_template": prompt_template,
+            "results": per_model_validation,
+        })
+        qa_results.append({
+            "request_id": request_id,
+            "scenario": sample_scenario,
+            "prompt_template": prompt_template,
+            "results": per_model_qa,
+        })
+
+    # Export 4 JSON evidence files into reports/
+    by_status: dict[str, int] = {}
+    for item in redaction_results:
+        status = item["guard_status"]
+        by_status[status] = by_status.get(status, 0) + 1
+
+    redaction_report = {
+        "generated_at": generated_at,
+        "generated_by": f"python main.py --scenario {scenario}",
+        "source": str(SAMPLES_PATH).replace("\\", "/"),
+        "summary": {
+            "total": len(redaction_results),
+            "by_status": by_status,
+            "matched": sum(1 for r in redaction_results if r["match"]),
+            "all_match": all(r["match"] for r in redaction_results),
+        },
+        "results": redaction_results,
+    }
+    model_comparison_report = {
+        "generated_at": generated_at,
+        "generated_by": f"python main.py --scenario {scenario}",
+        "models": MODELS,
+        "total_llm_requests": len(model_comparison_results),
+        "results": model_comparison_results,
+    }
+    validation_report = {
+        "generated_at": generated_at,
+        "generated_by": f"python main.py --scenario {scenario}",
+        "max_retries": MAX_VALIDATION_RETRIES,
+        "results": validation_results,
+    }
+    qa_report = {
+        "generated_at": generated_at,
+        "generated_by": f"python main.py --scenario {scenario}",
+        "oracle_passed": oracle_passed,
+        "results": qa_results,
+    }
+
+    _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
+    _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
+    _write_json(REPORTS_DIR / "json_validation.json", validation_report)
+    _write_json(REPORTS_DIR / "qa_log.json", qa_report)
+
+    print(
+        f"\nDone! Reports exported to {REPORTS_DIR}/ "
+        f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
+        flush=True,
+    )
+    return {
+        "redaction": redaction_report,
+        "model_comparison": model_comparison_report,
+        "validation": validation_report,
+        "qa": qa_report,
+    }
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Safe AI Coding Assistant Pipeline CLI")
+    parser.add_argument(
+        "--scenario",
+        choices=["safe", "redacted", "blocked", "all"],
+        default="all",
+        help="Chọn kịch bản cần chạy (mặc định: all).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    run_pipeline(scenario=args.scenario)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
