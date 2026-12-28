@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T06:45:56+00:00",
-  "generated_by": "python -m src.redact",
+  "generated_at": "2026-12-28T06:57:10+00:00",
+  "generated_by": "python main.py --scenario all",
   "source": "samples/s4_samples.json",
   "summary": {
     "total": 10,
