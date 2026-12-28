@@ -1,0 +1,62 @@
+[
+  {
+    "id": "M01",
+    "scenario": "safe",
+    "task_type": "review",
+    "raw_input": "Review hàm calculate_discount(amount, date) kiểm tra biên 1tr, 5tr, 10tr, ngày lễ và cap 18%."
+  },
+  {
+    "id": "M02",
+    "scenario": "redacted",
+    "task_type": "review",
+    "raw_input": "Câu truy vấn PostgreSQL này chạy rất chậm (bảng orders có 20 triệu dòng) dù đã có index trên customers(email), orders(customer_id) và orders(created_at). Giải thích vì sao index không được dùng và tối ưu giúp tôi.\n\nSELECT *\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nWHERE LOWER(c.email) IN ('an.nguyen@khachhang.example', 'binh.le@khachhang.example')\n  AND c.phone <> '0900000123'\n  AND DATE(o.created_at) = '2026-12-01';\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M03",
+    "scenario": "redacted",
+    "task_type": "debug",
+    "raw_input": "Debug lỗi kết nối DB với user=admin@fpt.com, phone=0912345678, api_key=sk-1234567890abcdef"
+  },
+  {
+    "id": "M04",
+    "scenario": "redacted",
+    "task_type": "debug",
+    "raw_input": "Ứng dụng Node.js của tôi (thư viện pg) không kết nối được database, dù host và mật khẩu đều đúng. Lỗi là: getaddrinfo ENOTFOUND Kho. Sửa giúp tôi file .env này:\n\nDATABASE_URL=postgresql://novakho_app:Nova@Kho#2026@10.20.5.12:5432/novakho_payment\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M05",
+    "scenario": "blocked",
+    "task_type": "generate",
+    "raw_input": "CONFIDENTIAL: Tối ưu thuật toán định giá nội bộ độc quyền của công ty ABC..."
+  },
+  {
+    "id": "M06",
+    "scenario": "redacted",
+    "task_type": "debug",
+    "raw_input": "Cùng một người dùng, cùng một token, request trước thành công nhưng request sau bị 401. Giải thích nguyên nhân và cách xử lý.\n\n2026-12-14T09:12:40Z 203.0.113.45 GET /v1/orders 200 user=binh.le@khachhang.example\n  Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5MDAxMjMiLCJlbWFpbCI6ImJpbmgubGVAa2hhY2hoYW5nLmV4YW1wbGUiLCJpYXQiOjE3OTcyMzcwMDAsImV4cCI6MTc5NzI0MDYwMH0.Y2h1LWt5LWdpYS1jaGktZHVuZy1kZS10aHVjLWhhbmg\n2026-12-14T09:45:12Z 203.0.113.45 GET /v1/orders 401 user=binh.le@khachhang.example\n  Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5MDAxMjMiLCJlbWFpbCI6ImJpbmgubGVAa2hhY2hoYW5nLmV4YW1wbGUiLCJpYXQiOjE3OTcyMzcwMDAsImV4cCI6MTc5NzI0MDYwMH0.Y2h1LWt5LWdpYS1jaGktZHVuZy1kZS10aHVjLWhhbmg\n  auth-service 10.20.5.40: rejected, reason=invalid_token\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M07",
+    "scenario": "blocked",
+    "task_type": "review",
+    "raw_input": "Đọc mô tả kiến trúc dưới đây, chỉ ra điểm lỗi đơn (single point of failure) nghiêm trọng nhất và đề xuất cách khắc phục.\n\nTÀI LIỆU NỘI BỘ NOVAKHO - KHÔNG CHIA SẺ RA NGOÀI\nDự án Bạch Dương, khách hàng: Ngân hàng Thiên Lý Giả, giá trị hợp đồng 4,2 tỷ đồng.\n- 2 load balancer chạy active-passive.\n- 4 instance nova-pay-api chạy ở 2 zone, không lưu trạng thái.\n- PostgreSQL: 1 primary, 2 replica, tự động failover.\n- 1 máy Redis duy nhất (10.20.7.30), không có replica, giữ cả session đăng nhập lẫn hàng đợi giao dịch.\n- 3 worker nova-settle đọc hàng đợi giao dịch từ Redis.\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M08",
+    "scenario": "safe",
+    "task_type": "debug",
+    "raw_input": "Hàm tìm kiếm nhị phân này thỉnh thoảng trả về -1 dù phần tử có trong mảng. Tìm lỗi, cho ví dụ đầu vào bị sai và sửa lại.\n\nfunction binarySearch(arr, target) {\n  let lo = 0, hi = arr.length - 1;\n  while (lo < hi) {\n    const mid = Math.floor((lo + hi) / 2);\n    if (arr[mid] === target) return mid;\n    if (arr[mid] < target) lo = mid + 1;\n    else hi = mid - 1;\n  }\n  return -1;\n}\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M09",
+    "scenario": "safe",
+    "task_type": "generate",
+    "raw_input": "Trong JavaScript, map và forEach khác nhau thế nào? Khi nào nên dùng cái nào? Cho mỗi loại một ví dụ ngắn.\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm."
+  },
+  {
+    "id": "M10",
+    "scenario": "safe",
+    "task_type": "generate",
+    "raw_input": "Viết bộ test pytest cho hàm calculate_discount(amount, date) với các biên: 999.999, 1 triệu, 5 triệu, 10 triệu, ngày lễ (01/01, 30/04, 01/05, 02/09), cap 18% và giá trị âm phải báo lỗi."
+  }
+]
