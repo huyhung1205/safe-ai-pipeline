@@ -28,11 +28,8 @@ from typing import Any
 from src.audit.logger import log_audit
 from src.guard.input_guard import check_input
 from src.prompt.builder import build_prompt
-from src.qa.qa_gate import (
-    calculate_discount_amount,
-    check_discount_logic,
-    evaluate_qa,
-)
+from src.qa.logic_checker import evaluate_code_logic
+from src.qa.qa_gate import evaluate_qa
 from src.redact.redactor import BLOCKED, classify_and_redact
 from src.runner.model_runner import MODELS, call_model, run_models
 from src.validator.json_validator import validate_output
@@ -137,7 +134,6 @@ def run_pipeline(
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     generated_at = _utc_now()
-    oracle_passed = check_discount_logic(calculate_discount_amount)
 
     redaction_results: list[dict[str, Any]] = []
     model_comparison_results: list[dict[str, Any]] = []
@@ -246,14 +242,23 @@ def run_pipeline(
             }
             per_model_validation[short_name] = val_res
 
-            # Step 7: QA Gate (C)
-            # Không exec/eval trực tiếp code do LLM sinh ra; dùng oracle tham chiếu làm chuẩn logic.
-            logic_passed = val_res["valid"] and oracle_passed
+            # Step 7: QA Gate (C) — kiểm tra logic thực tế của code AI trước khi gọi evaluate_qa()
+            if val_res["valid"]:
+                logic_passed, logic_mode, logic_detail = evaluate_code_logic(
+                    raw_input=sanitized_input,
+                    parsed=val_res["parsed"],
+                )
+            else:
+                logic_passed, logic_mode, logic_detail = (
+                    False,
+                    "skipped_invalid_json",
+                    "JSON validation failed",
+                )
             qa_res = evaluate_qa(val_res, logic_passed)
             per_model_qa[short_name] = {
                 **qa_res,
-                "logic_check_mode": "reference_oracle",
-                "oracle_passed": oracle_passed,
+                "logic_check_mode": logic_mode,
+                "logic_detail": logic_detail,
             }
 
             # Step 8: Audit Log (A)
@@ -280,6 +285,7 @@ def run_pipeline(
                 print(f"\n=== [{short_name}] Summary ===", flush=True)
                 print(f"  guard_status : {guard_status}", flush=True)
                 print(f"  valid        : {val_res['valid']}", flush=True)
+                print(f"  logic_check  : {logic_mode} ({logic_detail})", flush=True)
                 print(f"  decision     : {qa_res['decision']}", flush=True)
                 print(f"  latency_ms   : {final_output.get('latency_ms', 0)}", flush=True)
                 if val_res["valid"] and isinstance(val_res["parsed"], dict):
@@ -345,7 +351,7 @@ def run_pipeline(
     qa_report = {
         "generated_at": generated_at,
         "generated_by": f"python main.py --scenario {scenario}",
-        "oracle_passed": oracle_passed,
+        "logic_check_engine": "src.qa.logic_checker",
         "results": qa_results,
     }
 
