@@ -1,6 +1,6 @@
 # TASK A — Input Guard, Redaction & Audit Log
 
-- **Người phụ trách:** Thành viên A
+- **Người phụ trách:** Lê Phước Trung
 - **Branch Git:** `feat/security-audit`
 - **Không cần cài model local.** Làm thuần Python + Regex + JSONL.
 - **Tái sử dụng:** Bài tập Session 1 (Guard), Session 3 (`mask_sensitive_info` & Attribution), Session 4 (10 mẫu `M01`–`M10`).
