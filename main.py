@@ -115,10 +115,25 @@ def _validate_with_retry(
     return current_output, validation_with_retries, retries
 
 
-def run_pipeline(scenario: str = "all") -> dict[str, Any]:
-    samples: list[dict[str, Any]] = json.loads(SAMPLES_PATH.read_text(encoding="utf-8"))
-    if scenario != "all":
-        samples = [s for s in samples if s["scenario"] == scenario]
+def run_pipeline(
+    scenario: str = "all",
+    custom_input: str | None = None,
+    custom_task: str = "review",
+) -> dict[str, Any]:
+    is_custom = custom_input is not None
+    if is_custom:
+        samples: list[dict[str, Any]] = [
+            {
+                "id": "CLI-01",
+                "scenario": "custom",
+                "task_type": custom_task,
+                "raw_input": custom_input,
+            }
+        ]
+    else:
+        samples = json.loads(SAMPLES_PATH.read_text(encoding="utf-8"))
+        if scenario != "all":
+            samples = [s for s in samples if s["scenario"] == scenario]
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     generated_at = _utc_now()
@@ -261,6 +276,19 @@ def run_pipeline(scenario: str = "all") -> dict[str, Any]:
                 f"error={final_output.get('error')}",
                 flush=True,
             )
+            if is_custom:
+                print(f"\n=== [{short_name}] Summary ===", flush=True)
+                print(f"  guard_status : {guard_status}", flush=True)
+                print(f"  valid        : {val_res['valid']}", flush=True)
+                print(f"  decision     : {qa_res['decision']}", flush=True)
+                print(f"  latency_ms   : {final_output.get('latency_ms', 0)}", flush=True)
+                if val_res["valid"] and isinstance(val_res["parsed"], dict):
+                    parsed = val_res["parsed"]
+                    print(f"  summary      : {parsed.get('summary', '')}", flush=True)
+                    print(f"  code         : {parsed.get('code', '')}", flush=True)
+                    print(f"  reason       : {parsed.get('reason', '')}", flush=True)
+                else:
+                    print(f"  errors       : {val_res['errors']}", flush=True)
 
         model_comparison_results.append({
             "request_id": request_id,
@@ -321,16 +349,23 @@ def run_pipeline(scenario: str = "all") -> dict[str, Any]:
         "results": qa_results,
     }
 
-    _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
-    _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
-    _write_json(REPORTS_DIR / "json_validation.json", validation_report)
-    _write_json(REPORTS_DIR / "qa_log.json", qa_report)
+    if not is_custom:
+        _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
+        _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
+        _write_json(REPORTS_DIR / "json_validation.json", validation_report)
+        _write_json(REPORTS_DIR / "qa_log.json", qa_report)
 
-    print(
-        f"\nDone! Reports exported to {REPORTS_DIR}/ "
-        f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
-        flush=True,
-    )
+        print(
+            f"\nDone! Reports exported to {REPORTS_DIR}/ "
+            f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
+            flush=True,
+        )
+    else:
+        print(
+            f"\nDone! Custom input logged to {AUDIT_LOG_PATH} "
+            "(4 JSON snapshot files in reports/ were NOT overwritten).",
+            flush=True,
+        )
     return {
         "redaction": redaction_report,
         "model_comparison": model_comparison_report,
@@ -347,12 +382,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="all",
         help="Chọn kịch bản cần chạy (mặc định: all).",
     )
+    parser.add_argument(
+        "--input",
+        default=None,
+        help="Chuỗi yêu cầu hoặc đoạn code ngắn nhập trực tiếp từ terminal.",
+    )
+    parser.add_argument(
+        "--task",
+        choices=["debug", "review", "generate"],
+        default="review",
+        help="Loại tác vụ khi dùng --input (mặc định: review).",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    run_pipeline(scenario=args.scenario)
+    run_pipeline(
+        scenario=args.scenario,
+        custom_input=args.input,
+        custom_task=args.task,
+    )
     return 0
 
 
