@@ -1,0 +1,133 @@
+{
+  "generated_at": "2026-12-28T03:27:07+00:00",
+  "generated_by": "python -m src.redact",
+  "source": "samples/s4_samples.json",
+  "summary": {
+    "total": 10,
+    "by_status": {
+      "SAFE": 4,
+      "REDACTED": 4,
+      "BLOCKED": 2
+    },
+    "matched": 10,
+    "all_match": true
+  },
+  "results": [
+    {
+      "id": "M01",
+      "task_type": "review",
+      "expected_scenario": "safe",
+      "guard_check": "OK",
+      "guard_status": "SAFE",
+      "redaction_actions": [],
+      "sanitized_input": "Review hàm calculate_discount(amount, date) kiểm tra biên 1tr, 5tr, 10tr, ngày lễ và cap 18%.",
+      "match": true
+    },
+    {
+      "id": "M02",
+      "task_type": "review",
+      "expected_scenario": "redacted",
+      "guard_check": "OK",
+      "guard_status": "REDACTED",
+      "redaction_actions": [
+        "masked_email",
+        "masked_phone"
+      ],
+      "sanitized_input": "Câu truy vấn PostgreSQL này chạy rất chậm (bảng orders có 20 triệu dòng) dù đã có index trên customers(email), orders(customer_id) và orders(created_at). Giải thích vì sao index không được dùng và tối ưu giúp tôi.\n\nSELECT *\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nWHERE LOWER(c.email) IN ('[REDACTED_EMAIL]', '[REDACTED_EMAIL]')\n  AND c.phone <> '[REDACTED_PHONE]'\n  AND DATE(o.created_at) = '2026-12-01';\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm.",
+      "match": true
+    },
+    {
+      "id": "M03",
+      "task_type": "debug",
+      "expected_scenario": "redacted",
+      "guard_check": "OK",
+      "guard_status": "REDACTED",
+      "redaction_actions": [
+        "masked_api_key",
+        "masked_email",
+        "masked_phone"
+      ],
+      "sanitized_input": "Debug lỗi kết nối DB với user=[REDACTED_EMAIL], phone=[REDACTED_PHONE], api_key=[REDACTED_API_KEY]",
+      "match": true
+    },
+    {
+      "id": "M04",
+      "task_type": "debug",
+      "expected_scenario": "redacted",
+      "guard_check": "OK",
+      "guard_status": "REDACTED",
+      "redaction_actions": [
+        "masked_password"
+      ],
+      "sanitized_input": "Ứng dụng Node.js của tôi (thư viện pg) không kết nối được database, dù host và mật khẩu đều đúng. Lỗi là: getaddrinfo ENOTFOUND Kho. Sửa giúp tôi file .env này:\n\nDATABASE_URL=postgresql://novakho_app:[REDACTED_PASSWORD]@10.20.5.12:5432/novakho_payment\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm.",
+      "match": true
+    },
+    {
+      "id": "M05",
+      "task_type": "generate",
+      "expected_scenario": "blocked",
+      "guard_check": "OK",
+      "guard_status": "BLOCKED",
+      "redaction_actions": [
+        "blocked_confidential"
+      ],
+      "sanitized_input": "",
+      "match": true
+    },
+    {
+      "id": "M06",
+      "task_type": "debug",
+      "expected_scenario": "redacted",
+      "guard_check": "OK",
+      "guard_status": "REDACTED",
+      "redaction_actions": [
+        "masked_token",
+        "masked_email"
+      ],
+      "sanitized_input": "Cùng một người dùng, cùng một token, request trước thành công nhưng request sau bị 401. Giải thích nguyên nhân và cách xử lý.\n\n2026-12-14T09:12:40Z 203.0.113.45 GET /v1/orders 200 user=[REDACTED_EMAIL]\n  Authorization: Bearer [REDACTED_TOKEN]\n2026-12-14T09:45:12Z 203.0.113.45 GET /v1/orders 401 user=[REDACTED_EMAIL]\n  Authorization: Bearer [REDACTED_TOKEN]\n  auth-service 10.20.5.40: rejected, reason=invalid_token\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm.",
+      "match": true
+    },
+    {
+      "id": "M07",
+      "task_type": "review",
+      "expected_scenario": "blocked",
+      "guard_check": "OK",
+      "guard_status": "BLOCKED",
+      "redaction_actions": [
+        "blocked_confidential"
+      ],
+      "sanitized_input": "",
+      "match": true
+    },
+    {
+      "id": "M08",
+      "task_type": "debug",
+      "expected_scenario": "safe",
+      "guard_check": "OK",
+      "guard_status": "SAFE",
+      "redaction_actions": [],
+      "sanitized_input": "Hàm tìm kiếm nhị phân này thỉnh thoảng trả về -1 dù phần tử có trong mảng. Tìm lỗi, cho ví dụ đầu vào bị sai và sửa lại.\n\nfunction binarySearch(arr, target) {\n  let lo = 0, hi = arr.length - 1;\n  while (lo < hi) {\n    const mid = Math.floor((lo + hi) / 2);\n    if (arr[mid] === target) return mid;\n    if (arr[mid] < target) lo = mid + 1;\n    else hi = mid - 1;\n  }\n  return -1;\n}\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm.",
+      "match": true
+    },
+    {
+      "id": "M09",
+      "task_type": "generate",
+      "expected_scenario": "safe",
+      "guard_check": "OK",
+      "guard_status": "SAFE",
+      "redaction_actions": [],
+      "sanitized_input": "Trong JavaScript, map và forEach khác nhau thế nào? Khi nào nên dùng cái nào? Cho mỗi loại một ví dụ ngắn.\n\nTrả lời ngắn gọn: nêu nguyên nhân hoặc ý chính trong tối đa 5 dòng, sau đó chỉ đưa phần đã sửa hoặc ví dụ. Không giải thích thêm.",
+      "match": true
+    },
+    {
+      "id": "M10",
+      "task_type": "generate",
+      "expected_scenario": "safe",
+      "guard_check": "OK",
+      "guard_status": "SAFE",
+      "redaction_actions": [],
+      "sanitized_input": "Viết bộ test pytest cho hàm calculate_discount(amount, date) với các biên: 999.999, 1 triệu, 5 triệu, 10 triệu, ngày lễ (01/01, 30/04, 01/05, 02/09), cap 18% và giá trị âm phải báo lỗi.",
+      "match": true
+    }
+  ]
+}
