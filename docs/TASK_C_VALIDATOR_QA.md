@@ -1,6 +1,6 @@
 # TASK C — JSON Schema Validator, Discount Oracle & QA Gate
 
-- **Người phụ trách:** Thành viên C
+- **Người phụ trách:** Trương Gia Khang
 - **Branch Git:** `feat/validator-qa`
 - **Không cần cài model local.** Làm thuần Python + `jsonschema` + `pytest`.
 - **Tái sử dụng:** Session 5–6 (Discount tests & QA log), Session 9 (JSON schema & parse an toàn).
