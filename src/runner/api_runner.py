@@ -100,6 +100,7 @@ def call_api_model(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "User-Agent": "safe-ai-pipeline/1.0",
         },
         method="POST",
     )
