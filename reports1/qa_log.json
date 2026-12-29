@@ -1,6 +1,0 @@
-{
-  "generated_at": "2026-12-28T09:42:14+00:00",
-  "generated_by": "python main.py --task generate --input <cli>",
-  "logic_check_engine": "src.qa.logic_checker",
-  "results": []
-}
