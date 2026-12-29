@@ -117,3 +117,32 @@ def test_non_python_sql_skipped() -> None:
 def test_invalid_parsed_none() -> None:
     ok, mode, _ = evaluate_code_logic("Anything", None)
     assert (ok, mode) == (False, "skipped_invalid_json")
+
+
+def test_pytest_file_referencing_discount_uses_syntax_check() -> None:
+    pytest_code = (
+        "import pytest\n\n"
+        "def test_discount_zero():\n"
+        "    assert 0 == 0\n"
+    )
+    ok, mode, detail = evaluate_code_logic(
+        "Viết bộ test pytest cho hàm calculate_discount(amount, date)",
+        {"code": pytest_code},
+    )
+    assert (ok, mode, detail) == (True, "python_syntax", "valid python syntax")
+
+
+def test_discount_impl_with_inline_test_still_uses_sandbox() -> None:
+    mixed_code = (
+        "def calculate_discount(amount, date_str=None):\n"
+        "    return 0\n\n"
+        "def test_dummy():\n"
+        "    assert True\n"
+    )
+    ok, mode, detail = evaluate_code_logic(
+        "Viết calculate_discount kèm test",
+        {"code": mixed_code},
+    )
+    assert ok is False
+    assert mode == "discount_sandbox"
+    assert "expected" in detail
