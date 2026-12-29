@@ -54,6 +54,11 @@ def _scrub_secret(text: str, api_key: str) -> str:
     return text
 
 
+def _short_model_name(model_id: str) -> str:
+    """Lấy tên ngắn gọn của model (phần sau dấu '/'), vd: openai/gpt-oss-20b -> gpt-oss-20b."""
+    return model_id.rsplit("/", 1)[-1].strip() or model_id
+
+
 def get_api_config() -> tuple[str, str, dict[str, str]]:
     """Lấy (api_base, api_key, models) sau khi nạp .env."""
     load_dotenv()
@@ -65,7 +70,12 @@ def get_api_config() -> tuple[str, str, dict[str, str]]:
         or DEFAULT_MODEL_1
     ).strip() or DEFAULT_MODEL_1
     model_2 = os.environ.get("LLM_MODEL_2", DEFAULT_MODEL_2).strip() or DEFAULT_MODEL_2
-    return api_base, api_key, {"api-1": model_1, "api-2": model_2}
+
+    name_1 = _short_model_name(model_1)
+    name_2 = _short_model_name(model_2)
+    if name_1 == name_2:
+        name_1, name_2 = f"{name_1}-1", f"{name_2}-2"
+    return api_base, api_key, {name_1: model_1, name_2: model_2}
 
 
 def call_api_model(
@@ -73,11 +83,18 @@ def call_api_model(
     prompt: str,
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     temperature: float = 0.1,
-    max_tokens: int = 900,
+    max_tokens: int | None = None,
     timeout: int = 60,
 ) -> dict[str, Any]:
     """Gọi 1 model OpenAI-compatible tại `{LLM_API_BASE}/chat/completions`."""
     api_base, api_key, _ = get_api_config()
+
+    if max_tokens is None:
+        raw_max = os.environ.get("LLM_MAX_TOKENS", "1000").strip()
+        try:
+            max_tokens = int(raw_max)
+        except ValueError:
+            max_tokens = 1000
 
     if api_key in _PLACEHOLDER_KEYS:
         return {
@@ -88,7 +105,7 @@ def call_api_model(
         }
 
     url = f"{api_base}/chat/completions"
-    payload = {
+    payload: dict[str, Any] = {
         "model": model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -98,7 +115,6 @@ def call_api_model(
         "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
-    encoded_payload = json.dumps(payload).encode("utf-8")
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -108,10 +124,11 @@ def call_api_model(
     start = time.perf_counter()
     body = ""
     latency_ms = 0
-    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+    dropped_json_mode = False
+    for attempt in range(MAX_RATE_LIMIT_RETRIES + 2):
         req = urllib.request.Request(
             url,
-            data=encoded_payload,
+            data=json.dumps(payload).encode("utf-8"),
             headers=headers,
             method="POST",
         )
@@ -122,6 +139,23 @@ def call_api_model(
             break
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="ignore")
+            # Nếu provider báo json_validate_failed (hay gặp ở reasoning model / output dài),
+            # tự động bỏ response_format và gọi lại 1 lần để Validator của pipeline tự chấm.
+            if (
+                e.code == 400
+                and "json_validate_failed" in detail
+                and not dropped_json_mode
+                and "response_format" in payload
+            ):
+                dropped_json_mode = True
+                payload.pop("response_format", None)
+                if "max completion tokens reached" in detail:
+                    payload["max_tokens"] = min(max_tokens * 2, 2000)
+                print(
+                    f"    -> [{model_id}] json_validate_failed (400), retrying without response_format...",
+                    flush=True,
+                )
+                continue
             is_rate_limit = e.code == 429 and "rate_limit_exceeded" in detail
             if is_rate_limit and attempt < MAX_RATE_LIMIT_RETRIES:
                 match = _RETRY_AFTER_RE.search(detail)
@@ -182,7 +216,7 @@ def run_api_model(
     prompt: str,
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     temperature: float = 0.1,
-    max_tokens: int = 900,
+    max_tokens: int | None = None,
     timeout: int = 60,
 ) -> dict[str, dict[str, Any]]:
     """Chạy tuần tự cả 2 model API theo đúng Data Contract của dự án."""
