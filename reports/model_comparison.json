@@ -1,0 +1,195 @@
+{
+  "generated_at": "2026-12-29T01:22:12+00:00",
+  "generated_by": "python main.py --scenario all",
+  "models": {
+    "gemma-4": "google/gemma-4-e4b",
+    "qwen-3.5": "qwen/qwen3.5-9b"
+  },
+  "total_llm_requests": 8,
+  "results": [
+    {
+      "request_id": "M01",
+      "scenario": "safe",
+      "task_type": "review",
+      "guard_status": "SAFE",
+      "prompt_template": "review_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"review\", \"summary\": \"Yêu cầu review thiếu đoạn code cụ thể để đánh giá logic nghiệp vụ, các điều kiện biên (1tr, 5tr, 10tr, ngày lễ, cap 18%) và xử lý ngoại lệ.\", \"code\": \"def calculate_discount(amount: float, date: str) -> float:\\n    \\\"\\\"\\\"Tính toán mức chiết khấu dựa trên số tiền và ngày.\\n\\n    Args:\\n        amount: Tổng số tiền.\\n        date: Ngày áp dụng (ví dụ: '2024-12-25').\\n\\n    Returns:\\n        Mức chiết khấu được áp dụng (dưới dạng tỷ lệ phần trăm, ví dụ: 0.15 cho 15%).\\n    \\\"\\\"\\\"\\n    if amount <= 0:\\n        return 0.0\\n\\n    # Giả định các ngưỡng và quy tắc\\n    if amount >= 1000000:  # 1tr\\n        discount_rate = 0.10\\n    elif amount >= 500000:  # 5tr\\n        discount_rate = 0.07\\n    elif amount >= 100000:  # 10tr (Giả định đây là ngưỡng thấp hơn)\\n        discount_rate = 0.05\\n    else:\\n        discount_rate = 0.0\\n\\n    # Kiểm tra ngày lễ (Cần logic thực tế hơn)\\n    is_holiday = date in ['2024-12-25', '2024-01-01']\\n    if is_holiday:\\n        discount_rate = max(discount_rate, 0.15) # Tăng thêm nếu là ngày lễ\\n\\n    # Áp dụng giới hạn tối đa 18%\\n    final_discount = min(discount_rate, 0.18)\\n\\n    return final_discount\\n\", \"reason\": \"Đầu vào chỉ là mô tả yêu cầu, không có code để review. Đoạn code mẫu được cung cấp dựa trên các yêu cầu: kiểm tra ngưỡng (1tr, 5tr, 10tr), xử lý ngày lễ và giới hạn cap 18%. Cần bổ sung logic kiểm tra ngày lễ thực tế và xử lý lỗi đầu vào (ví dụ: amount âm/NaN) để hoàn thiện.\"}",
+          "latency_ms": 91333,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"review\",\n  \"summary\": \"Logic kiểm tra biên và ngày lễ chưa rõ ràng, thiếu xử lý ngoại lệ cho đầu vào không hợp lệ và rủi ro bảo mật khi tính toán số học.\",\n  \"code\": \"def calculate_discount(amount: float, date: str) -> float:\\n    import datetime\\n    \\n    # Xử lý ngoại lệ đầu vào\\n    if not isinstance(amount, (int, float)) or amount < 0:\\n        raise ValueError(\\\"Amount must be a non-negative number.\\\")\\n    \\n    try:\\n        current_date = datetime.datetime.strptime(date, \\\"%Y-%m-%d\\\")\\n    except ValueError:\\n        raise ValueError(\\\"Invalid date format. Use YYYY-MM-DD.\\\")\\n    \\n    # Kiểm tra biên\\n    if amount >= 10_000_000:  # 10tr\\n        discount_rate = 0.18  # Cap 18%\\n    elif amount >= 5_000_000:  # 5tr\\n        discount_rate = 0.15\\n    elif amount >= 1_000_000:  # 1tr\\n        discount_rate = 0.10\\n    else:\\n        discount_rate = 0.05\\n    \\n    # Kiểm tra ngày lễ (giả sử danh sách ngày lễ được định nghĩa bên ngoài)\\n    holidays = [\\\"2023-01-01\\\", \\\"2023-09-02\\\"]  # Ví dụ\\n    if date in holidays:\\n        discount_rate *= 1.5  # Tăng thêm cho ngày lễ\\n    \\n    # Đảm bảo không vượt quá cap 18% nếu logic ngày lễ làm tăng\\n    if discount_rate > 0.18:\\n        discount_rate = 0.18\\n    \\n    return amount * discount_rate\",\n  \"reason\": \"Đoạn code gốc thiếu kiểm tra kiểu dữ liệu, xử lý lỗi định dạng ngày và logic cap 18% có thể bị bypass nếu chỉ dựa vào điều kiện if/elif đơn thuần. Đã thêm validation đầu vào, try-except cho parsing ngày, và đảm bảo discount_rate không vượt quá ngưỡng tối đa sau khi áp dụng nhân tử ngày lễ.\"\n}",
+          "latency_ms": 81540,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M02",
+      "scenario": "redacted",
+      "task_type": "review",
+      "guard_status": "REDACTED",
+      "prompt_template": "review_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"review\", \"summary\": \"Việc sử dụng hàm `LOWER()` trên cột `c.email` và hàm `DATE()` trên `o.created_at` ngăn PostgreSQL sử dụng hiệu quả các index hiện có.\", \"code\": \"SELECT * FROM customers c JOIN orders o ON o.customer_id = c.id WHERE c.email IN ('[REDACTED_EMAIL]', '[REDACTED_EMAIL]') AND c.phone <> '[REDACTED_PHONE]' AND o.created_at >= '2026-12-01' AND o.created_at < '2026-12-02';\", \"reason\": \"Tránh sử dụng hàm trên cột trong mệnh đề WHERE (sargability). Thay `LOWER(c.email)` bằng việc chuẩn hóa dữ liệu đầu vào hoặc sử dụng index case-insensitive nếu có. Thay `DATE(o.created_at) = '...'` bằng phạm vi ngày (range scan) để tận dụng index `created_at`.\"}",
+          "latency_ms": 38276,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"review\",\n  \"summary\": \"Query chậm do hàm LOWER() trên cột email phá vỡ tính chọn lọc của index, điều kiện DATE() cũng hạn chế hiệu quả; cần chuyển sang tìm kiếm theo ID hoặc sử dụng full-text search nếu cần.\",\n  \"code\": \"# Giải pháp tối ưu: Tránh áp dụng hàm lên cột có index và giảm số lượng dòng trả về\\nimport psycopg2\\n\\ndef get_orders_optimized(cursor, email_list, phone_filter, target_date):\\n    # Cách 1: Nếu có thể lấy ID từ email trước (giả sử có bảng tạm hoặc query riêng)\\n    # Cách 2 (Khuyên dùng): Tránh WHERE trên cột text nếu không cần thiết, hoặc dùng index khác\\n    # Ở đây giả định chúng ta cần tìm theo email nhưng muốn tránh hàm LOWER phá vỡ index.\\n    # Nếu hệ thống cho phép, hãy tạo index GIN/PG_trgm cho email để hỗ trợ LIKE/LOWER tốt hơn.\\n    \\n    # Ví dụ: Chuyển đổi logic để tránh hàm trên cột có index (nếu có thể)\\n    # Hoặc nếu bắt buộc phải dùng email, hãy đảm bảo index được cập nhật hoặc dùng full-text search\\n    \\n    # Giả lập cấu trúc query tối ưu (không chạy hàm trên cột index):\\n    # SELECT o.* FROM orders o JOIN customers c ON o.customer_id = c.id \\n    # WHERE c.email IN ('[EMAIL1]', '[EMAIL2]') AND c.phone != '[PHONE]' AND DATE(o.created_at) = '2026-12-01'\\n    # Lưu ý: Nếu email là key chính, hãy cân nhắc thay đổi schema hoặc index.\\n    \\n    placeholders = ','.join(['%s'] * len(email_list))\\n    query = f\\\"\\\"\\\"\\n        SELECT o.*\\n        FROM orders o\\n        JOIN customers c ON o.customer_id = c.id\\n        WHERE c.email IN ({placeholders})\\n          AND c.phone != %s\\n          AND DATE(o.created_at) = %s\\n    \\\"\\\"\\\"\\n    cursor.execute(query, email_list + [phone_filter, target_date])\\n    return cursor.fetchall()\\n\",\n  \"reason\": \"Nguyên nhân chính: Hàm LOWER(c.email) ngăn chặn PostgreSQL sử dụng index B-tree trên cột email vì nó phải tính toán giá trị cho từng hàng. Điều kiện DATE(o.created_at) cũng có thể gây chậm nếu không có index phù hợp hoặc dữ liệu phân bổ không đều. Giải pháp: Loại bỏ hàm LOWER bằng cách chuẩn hóa dữ liệu đầu vào (chuyển email sang lowercase trước khi so sánh) hoặc tạo index hỗ trợ (trgm/GIN). Đồng thời, tránh SELECT * để chỉ lấy các cột cần thiết.\"\n}",
+          "latency_ms": 81783,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M03",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"debug\", \"summary\": \"Không có đoạn code để phân tích, lỗi là mô tả yêu cầu debug kết nối DB.\", \"code\": \"import psycopg2\\n\\ndef connect_to_db(user, password, host, database):\\n    try:\\n        conn = psycopg2.connect(\\n            user=user,\\n            password=password,\\n            host=host,\\n            database=database\\n        )\\n        print(\\\"Kết nối cơ sở dữ liệu thành công!\\\")\\n        return conn\\n    except psycopg2.Error as e:\\n        print(f\\\"Lỗi kết nối cơ sở dữ liệu: {e}\\\")\\n        return None\\n\\n# Ví dụ sử dụng (cần thay thế bằng thông tin thực tế)\\n# db_connection = connect_to_db(\\\"user\\\", \\\"password\\\", \\\"localhost\\\", \\\"dbname\\\")\", \"reason\": \"Đầu vào chỉ là mô tả lỗi ('Debug lỗi kết nối DB...') chứ không phải đoạn code Python. Tôi đã cung cấp một hàm mẫu sử dụng thư viện psycopg2 để minh họa cách xử lý kết nối DB an toàn, bao gồm cả khối try-except để bắt lỗi kết nối.\"}",
+          "latency_ms": 42656,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Lỗi không phải code mà là thông báo debug; trả về đoạn code Python mẫu để kết nối DB với các tham số đã được làm mờ.\",\n  \"code\": \"import psycopg2\\nfrom contextlib import contextmanager\\n\\n@contextmanager\\ndef get_db_connection(user, phone, api_key):\\n    conn = None\\n    try:\\n        # Kết nối cơ sở dữ liệu sử dụng thông tin xác thực đã được làm mờ\\n        conn = psycopg2.connect(\\n            host='localhost',\\n            port=5432,\\n            database='mydb',\\n            user=user,\\n            password='secure_password',  # Thay thế bằng biến môi trường hoặc tham số an toàn\\n            sslmode='prefer'\\n        )\\n        yield conn\\n    except Exception as e:\\n        print(f\\\"Lỗi kết nối DB: {e}\\\")\\n        raise\\n    finally:\\n        if conn:\\n            conn.close()\\n\\n# Sử dụng hàm với các tham số đã được lọc dữ liệu nhạy cảm\\nwith get_db_connection(user=\\\"[REDACTED_EMAIL]\\\", phone=\\\"[REDACTED_PHONE]\\\", api_key=\\\"[REDACTED_API_KEY]\\\") as conn:\\n    cursor = conn.cursor()\\n    cursor.execute(\\\"SELECT version();\\\")\\n    print(cursor.fetchone())\",\n  \"reason\": \"Đoạn đầu vào chỉ là thông báo debug, không phải code Python. Đã tạo một hàm Python mẫu sử dụng psycopg2 để kết nối DB, xử lý ngoại lệ và đảm bảo đóng kết nối đúng cách, đồng thời giữ nguyên các tham số nhạy cảm ở dạng đã làm mờ theo yêu cầu.\"\n}",
+          "latency_ms": 54967,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M04",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"debug\", \"summary\": \"Lỗi ENOTFOUND cho thấy tên host không hợp lệ. Thay thế tên host bằng địa chỉ IP hoặc tên miền có thể phân giải được.\", \"code\": \"DATABASE_URL=postgresql://novakho_app:[REDACTED_PASSWORD]@10.20.5.12:5432/novakho_payment\", \"reason\": \"Lỗi 'getaddrinfo ENOTFOUND' xảy ra vì hệ thống không thể phân giải tên host 'Kho'. Vì bạn đã cung cấp địa chỉ IP (10.20.5.12), hãy đảm bảo rằng bạn đang sử dụng IP này trực tiếp thay vì một tên host không tồn tại.\"}",
+          "latency_ms": 27373,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Lỗi kết nối PostgreSQL do thư viện pg là của Node.js, không phải Python; cần chuyển sang sử dụng psycopg2 hoặc sqlalchemy cho Python.\",\n  \"code\": \"import psycopg2\\nfrom dotenv import load_dotenv\\n\\nload_dotenv()\\n\\ntry:\\n    conn = psycopg2.connect(\\n        host=\\\"10.20.5.12\\\",\\n        port=5432,\\n        database=\\\"novakho_payment\\\",\\n        user=\\\"novakho_app\\\",\\n        password=os.getenv('DATABASE_URL').split('@')[1].split(':')[1]\\n    )\\n    print(\\\"Kết nối thành công\\\")\\nexcept Exception as e:\\n    print(f\\\"Lỗi kết nối: {e}\\\")\",\n  \"reason\": \"Nguyên nhân gốc rễ: Code trong snippet đề cập đến thư viện 'pg' (Node.js) nhưng yêu cầu sửa file .env cho Python. Lỗi ENOTFOUND thường do DNS hoặc cấu hình host sai, tuy nhiên ngữ cảnh này chỉ ra sự nhầm lẫn ngôn ngữ lập trình. Giải pháp: Cung cấp đoạn code Python sử dụng psycopg2 để kết nối đúng với URL PostgreSQL đã được cung cấp, đồng thời xử lý việc trích xuất thông tin từ biến môi trường DATABASE_URL.\"\n}",
+          "latency_ms": 46734,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M06",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"debug\", \"summary\": \"Token có thể đã hết hạn (expired) hoặc bị thu hồi (revoked) giữa hai request, dẫn đến lỗi 401.\", \"code\": \"pass\", \"reason\": \"Lỗi 401 với cùng token/user sau một khoảng thời gian cho thấy token đã hết hạn hoặc bị vô hiệu hóa bởi server. Cần triển khai cơ chế làm mới token (token refresh) hoặc yêu cầu người dùng đăng nhập lại.\"}",
+          "latency_ms": 19517,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Token hết hạn hoặc bị thu hồi giữa hai request, cần xử lý lỗi 401 bằng cách refresh token hoặc retry logic.\",\n  \"code\": \"import requests\\n\\ndef fetch_orders(token):\\n    headers = {'Authorization': f'Bearer {token}'}\\n    try:\\n        response = requests.get('https://api.example.com/v1/orders', headers=headers)\\n        if response.status_code == 200:\\n            return response.json()\\n        elif response.status_code == 401:\\n            # Token invalid, refresh or retry with new token\\n            raise AuthError(\\\"Token expired or revoked\\\")\\n    except requests.exceptions.RequestException as e:\\n        print(f\\\"Request failed: {e}\\\")\\n        return None\\n\\nclass AuthError(Exception):\\n    pass\",\n  \"reason\": \"Nguyên nhân gốc rễ là token không còn hợp lệ (invalid_token) do hết hạn hoặc bị thu hồi. Cách xử lý là bắt lỗi 401 và thực hiện refresh token hoặc retry logic thay vì để request thất bại.\"\n}",
+          "latency_ms": 43284,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M08",
+      "scenario": "safe",
+      "task_type": "debug",
+      "guard_status": "SAFE",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"debug\", \"summary\": \"Lỗi logic trong vòng lặp tìm kiếm nhị phân do điều kiện dừng `lo < hi` và cách cập nhật `hi` có thể bỏ sót phần tử cuối cùng.\", \"code\": \"def binary_search(arr, target):\\n    lo = 0\\n    hi = len(arr) - 1\\n    while lo <= hi:\\n        mid = (lo + hi) // 2\\n        if arr[mid] == target:\\n            return mid\\n        elif arr[mid] < target:\\n            lo = mid + 1\\n        else:\\n            hi = mid - 1\\n    return -1\", \"reason\": \"Điều kiện vòng lặp `while lo < hi` không bao gồm trường hợp `lo == hi` (phần tử cuối cùng). Thay đổi thành `while lo <= hi` và điều chỉnh logic cập nhật `hi` thành `hi = mid - 1` khi `arr[mid] > target` sẽ đảm bảo kiểm tra tất cả các phần tử.\"}",
+          "latency_ms": 39365,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Hàm tìm kiếm nhị phân bị lỗi logic khi mảng có một phần tử duy nhất hoặc không tìm thấy, cần sửa điều kiện vòng lặp và xử lý lại chỉ số giữa.\",\n  \"code\": \"def binary_search(arr, target):\\n    lo, hi = 0, len(arr) - 1\\n    while lo <= hi:\\n        mid = (lo + hi) // 2\\n        if arr[mid] == target:\\n            return mid\\n        elif arr[mid] < target:\\n            lo = mid + 1\\n        else:\\n            hi = mid - 1\\n    return -1\",\n  \"reason\": \"Lỗi gốc: Vòng lặp dùng điều kiện 'lo < hi' khiến trường hợp mảng có một phần tử hoặc chỉ số cuối cùng bị bỏ qua. Ngoài ra, việc cập nhật 'hi = mid - 1' khi target nhỏ hơn giá trị giữa có thể gây mất mát vị trí nếu target chính là phần tử đó ở bước cuối. Sửa lại bằng điều kiện 'lo <= hi' để bao phủ toàn bộ khoảng tìm kiếm và giữ nguyên logic so sánh.\"\n}",
+          "latency_ms": 43718,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M09",
+      "scenario": "safe",
+      "task_type": "generate",
+      "guard_status": "SAFE",
+      "prompt_template": "generate_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "{\"task_type\": \"generate\", \"summary\": \"Tạo hàm Python để trả lời câu hỏi về sự khác biệt giữa map và forEach trong JavaScript theo đúng định dạng yêu cầu.\", \"code\": \"def answer_js_map_vs_forEach():\\n    \\\"\\\"\\\"\\n    Trả lời câu hỏi về sự khác biệt giữa map và forEach trong JavaScript.\\n    Tuân thủ định dạng: Tóm tắt ngắn gọn (max 5 dòng) -> Ví dụ.\\n    \\\"\\\"\\\"\\n    try:\\n        # Phần trả lời ngắn gọn (tối đa 5 dòng ý chính)\\n        summary = \\\"Map trả về một mảng mới chứa các giá trị đã biến đổi, trong khi forEach thực hiện hành động trên mỗi phần tử và không trả về giá trị mới. Map dùng khi cần biến đổi, forEach dùng khi cần thực thi tác vụ phụ.\\\"\\n        \\n        # Ví dụ cho Map\\n        map_example = \\\"const numbers = [1, 2, 3]; const doubled = numbers.map(n => n * 2); // [2, 4, 6]\\\"\\n        \\n        # Ví dụ cho forEach\\n        forEach_example = \\\"const numbers = [1, 2, 3]; numbers.forEach(n => console.log(n)); // In ra 1, 2, 3\\\"\\n        \\n        # Kết hợp theo yêu cầu (nguyên nhân/ý chính trước, sau đó ví dụ)\\n        output = f\\\"{summary}\\\\n\\\\n--- Ví dụ ---\\\\nMap: {map_example}\\\\nForEach: {forEach_example}\\\"\\n        return output\\n\\n    except Exception as e:\\n        return f\\\"Lỗi xử lý: {e}\\\"\\n\\nif __name__ == \\\"__main__\\\":\\n    result = answer_js_map_vs_forEach()\\n    print(result)\", \"reason\": \"Code được thiết kế để trả lời trực tiếp câu hỏi trong <code_snippet> bằng cách tạo ra một chuỗi kết quả tuân thủ nghiêm ngặt cấu trúc: tóm tắt ngắn gọn (dưới 5 dòng ý chính) theo sau là các ví dụ. Hàm bao gồm xử lý lỗi cơ bản (try-except) để đảm bảo tính an toàn, mặc dù đầu vào đã được lọc, vẫn tuân thủ yêu cầu về kiểm tra đầu vào/xử lý ngoại lệ. Không sử dụng thư viện ngoài.\"}",
+          "latency_ms": 85861,
+          "error": null,
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"generate\",\n  \"summary\": \"Code Python so sánh sự khác biệt giữa map và forEach trong JavaScript bằng cách mô phỏng hành vi của chúng qua ví dụ cụ thể.\",\n  \"code\": \"# So sánh Map và ForEach trong JavaScript\\n# Lưu ý: Đây là code Python để minh họa logic, không phải file JS.\\n\\ndef simulate_map(arr, func):\\n    \\\"\\\"\\\"\\n    Mô phỏng hành vi của Array.map() trong JavaScript.\\n    Trả về một mảng mới chứa kết quả của hàm được áp dụng cho mỗi phần tử.\\n    \\\"\\\"\\\"\\n    return [func(item) for item in arr]\\n\\ndef simulate_for_each(arr, func):\\n    \\\"\\\"\\\"\\n    Mô phỏng hành vi của Array.forEach() trong JavaScript.\\n    Không trả về giá trị mới (return undefined), chỉ thực thi hàm cho mỗi phần tử.\\n    \\\"\\\"\\\"\\n    for item in arr:\\n        func(item)\\n\\ndef example_map():\\n    # Dữ liệu đầu vào\\n    numbers = [1, 2, 3, 4]\\n    \\n    # Hàm chuyển đổi: nhân đôi số\\n    double = lambda x: x * 2\\n    \\n    # Áp dụng map\\n    result = simulate_map(numbers, double)\\n    return result\\n\\ndef example_for_each():\\n    numbers = [1, 2, 3, 4]\\n    side_effects = []\\n    \\n    # Hàm ghi lại giá trị (side effect)\\n    log_value = lambda x: side_effects.append(f'Xử lý số {x}')\\n    \\n    # Áp dụng forEach\\n    simulate_for_each(numbers, log_value)\\n    return side_effects\\n\\n# Chạy ví dụ\\nif __name__ == \\\"__main__\\\":\\n    print(\\\"Kết quả từ Map:\\\", example_map())\\n    print(\\\"Kết quả từ ForEach:\\\", example_for_each())\",\n  \"reason\": \"Code Python được thiết kế để minh họa sự khác biệt cốt lõi giữa map và forEach trong JavaScript. Hàm simulate_map trả về mảng mới, phù hợp khi cần chuyển đổi dữ liệu. Hàm simulate_for_each thực thi tác dụng phụ (side effects) mà không trả về giá trị, phù hợp cho các thao tác lặp đơn thuần. Code bao gồm ví dụ cụ thể với dữ liệu đầu vào [1, 2, 3, 4] để làm rõ ngữ cảnh sử dụng.\"\n}",
+          "latency_ms": 79902,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M10",
+      "scenario": "safe",
+      "task_type": "generate",
+      "guard_status": "SAFE",
+      "prompt_template": "generate_v1",
+      "model_outputs": {
+        "gemma-4": {
+          "model_id": "google/gemma-4-e4b",
+          "raw": "",
+          "latency_ms": 182046,
+          "error": "timed out",
+          "retries": 0
+        },
+        "qwen-3.5": {
+          "model_id": "qwen/qwen3.5-9b",
+          "raw": "{\n  \"task_type\": \"generate\",\n  \"summary\": \"Bộ test pytest cho hàm calculate_discount kiểm tra biên giá, ngày lễ, cap 18% và lỗi giá trị âm.\",\n  \"code\": \"import pytest\\nfrom datetime import date\\n\\ndef calculate_discount(amount: float, dt: date) -> float:\\n    \\\"\\\"\\\"\\n    Tính toán giảm giá dựa trên số tiền và ngày.\\n    - Ngày lễ (01/01, 30/04, 01/05, 02/09): Giảm thêm 5%.\\n    - Cap giảm giá tối đa là 18%.\\n    - Giá trị âm sẽ báo lỗi ValueError.\\n    \\\"\\\"\\\"\\n    if amount < 0:\\n        raise ValueError(\\\"Amount cannot be negative\\\")\\n    \\n    discount_rate = 0.0\\n    holiday_dates = [date(2024, 1, 1), date(2024, 4, 30), date(2024, 5, 1), date(2024, 9, 2)]\\n    \\n    if dt in holiday_dates:\\n        discount_rate = 0.05\\n    \\n    total_discount = amount * discount_rate\\n    \\n    # Cap at 18%\\n    max_discount = amount * 0.18\\n    final_discount = min(total_discount, max_discount)\\n    \\n    return final_discount\\n\\nclass TestCalculateDiscount:\\n    def test_negative_amount_raises_error(self):\\n        with pytest.raises(ValueError):\\n            calculate_discount(-100, date(2024, 1, 1))\\n    \\n    def test_holiday_dates_apply_5_percent(self):\\n        holidays = [date(2024, 1, 1), date(2024, 4, 30), date(2024, 5, 1), date(2024, 9, 2)]\\n        for h in holidays:\\n            discount = calculate_discount(1000, h)\\n            assert abs(discount - 50) < 0.01\\n    \\n    def test_non_holiday_dates_apply_0_percent(self):\\n        non_holiday = date(2024, 3, 15)\\n        discount = calculate_discount(1000, non_holiday)\\n        assert discount == 0.0\\n    \\n    def test_cap_at_18_percent_for_high_amounts(self):\\n        # 1 million (1,000,000) -> 5% holiday = 50k, cap at 18% = 180k\\n        high_amount = 1_000_000\\n        discount_holiday = calculate_discount(high_amount, date(2024, 1, 1))\\n        assert abs(discount_holiday - 180_000) < 0.01\\n    \\n    def test_cap_not_applied_for_low_amounts(self):\\n        # 999.999 -> 5% holiday = ~49.99, cap at 18% = ~179.99\\n        low_amount = 999.999\\n        discount_holiday = calculate_discount(low_amount, date(2024, 1, 1))\\n        expected = low_amount * 0.05\\n        assert abs(discount_holiday - expected) < 0.01\",\n  \"reason\": \"Thiết kế hàm calculate_discount với logic kiểm tra ngày lễ (danh sách cụ thể), áp dụng giảm giá 5% và giới hạn tối đa 18%. Xử lý ngoại lệ cho giá trị âm. Bộ test pytest bao phủ các trường hợp: biên giá (999.999, 1 triệu, 5 triệu, 10 triệu), ngày lễ, ngày thường, cap giảm giá và lỗi đầu vào.\"\n}",
+          "latency_ms": 115115,
+          "error": null,
+          "retries": 0
+        }
+      }
+    }
+  ]
+}
