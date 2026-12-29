@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Safe AI Pipeline — 8-Step Visualizer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #111827;
+      --card: #1e293b;
+      --card-hover: #243247;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --green-bg: rgba(16, 185, 129, 0.16);
+      --green-text: #34d399;
+      --green-border: rgba(16, 185, 129, 0.45);
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --amber-text: #fbbf24;
+      --amber-border: rgba(245, 158, 11, 0.45);
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --red-text: #f87171;
+      --red-border: rgba(239, 68, 68, 0.45);
+      --gray-bg: rgba(148, 163, 184, 0.14);
+      --gray-text: #94a3b8;
+      --gray-border: rgba(148, 163, 184, 0.35);
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 42%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green-text);
+      box-shadow: 0 0 8px var(--green-text);
+    }
+
+    .panel {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 22px;
+      backdrop-filter: blur(8px);
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 1.02rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    label.field-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    select, textarea, button {
+      font-family: inherit;
+    }
+
+    select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    .sample-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--card-hover);
+      border-color: #475569;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: transparent;
+      padding: 10px 20px;
+      font-size: 0.92rem;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-sample-safe { border-color: var(--green-border); color: var(--green-text); }
+    .btn-sample-redacted { border-color: var(--amber-border); color: var(--amber-text); }
+    .btn-sample-blocked { border-color: var(--red-border); color: var(--red-text); }
+
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      resize: vertical;
+      outline: none;
+    }
+
+    .submit-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(8, 47, 73, 0.25);
+      border-top-color: #082f49;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+
+    .badge-pass, .badge-accept, .badge-safe {
+      background: var(--green-bg); color: var(--green-text); border-color: var(--green-border);
+    }
+    .badge-redacted, .badge-retry, .badge-fix {
+      background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border);
+    }
+    .badge-blocked, .badge-fail, .badge-reject, .badge-error {
+      background: var(--red-bg); color: var(--red-text); border-color: var(--red-border);
+    }
+    .badge-skipped {
+      background: var(--gray-bg); color: var(--gray-text); border-color: var(--gray-border);
+    }
+
+    .stepper {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: border-color 0.15s ease;
+    }
+
+    .step-card:hover { border-color: #475569; }
+
+    .step-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    .step-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .step-name {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .step-detail {
+      font-size: 0.82rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step-chevron {
+      color: var(--muted);
+      font-size: 0.85rem;
+      transition: transform 0.15s ease;
+    }
+
+    .step-card.open .step-chevron { transform: rotate(90deg); }
+
+    .step-body {
+      display: none;
+      border-top: 1px solid var(--border);
+      padding: 14px;
+      background: #0b1120;
+    }
+
+    .step-card.open .step-body { display: block; }
+
+    .kv-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .kv-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .kv-pill strong {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    .step-section {
+      margin-bottom: 10px;
+    }
+
+    .step-section:last-of-type { margin-bottom: 8px; }
+
+    .step-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+
+    .step-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+    }
+
+    .step-list {
+      margin: 4px 0 0 18px;
+      color: var(--red-text);
+      font-size: 0.81rem;
+      font-family: var(--font-mono);
+    }
+
+    .file-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    pre.code-block {
+      background: #070d19;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 360px;
+    }
+
+    /* Floating modal for step details */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeIn 0.14s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-dialog {
+      width: min(820px, 100%);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      background: #1e293b;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .modal-subtitle {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 1.15rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .modal-close:hover {
+      background: var(--card-hover);
+      border-color: #64748b;
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      background: #0b1120;
+    }
+
+    .modal-body pre.code-block {
+      max-height: 46vh;
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 20px;
+      background: #111827;
+      border-top: 1px solid var(--border);
+    }
+
+    .models-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+      gap: 16px;
+    }
+
+    .model-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .model-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .model-name {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .model-id {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .metric-chip {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+
+    .field-block h4 {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .field-text {
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .btn-copy {
+      padding: 3px 9px;
+      font-size: 0.74rem;
+    }
+
+    details {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    details pre { margin-top: 8px; }
+
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+      padding: 22px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+
+    .error-banner {
+      display: none;
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--red-bg);
+      border: 1px solid var(--red-border);
+      color: var(--red-text);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 768px) {
+      .container { padding: 18px 14px 40px; }
+      .panel { padding: 16px; margin-bottom: 16px; }
+      .brand h1 { font-size: 1.28rem; }
+      .controls-row { align-items: stretch; }
+      .sample-buttons { margin-left: 0; width: 100%; }
+      .submit-bar { flex-direction: column; align-items: stretch; }
+      .btn-primary { width: 100%; }
+      .modal-backdrop { padding: 12px; }
+      .modal-dialog { max-height: 92vh; border-radius: 12px; }
+      .modal-header { padding: 13px 14px; }
+      .modal-body { padding: 14px; }
+      .modal-footer { padding: 10px 14px; flex-direction: column; align-items: stretch; }
+      .modal-footer > div { display: flex; justify-content: space-between; width: 100%; }
+      .modal-footer .btn { flex: 1; }
+    }
+
+    @media (max-width: 520px) {
+      .brand p { font-size: 0.82rem; }
+      .sample-buttons .btn { flex: 1 1 calc(50% - 4px); }
+      .step-head { padding: 10px 12px; gap: 9px; }
+      .step-detail { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+      .step-chevron { display: none; }
+      .models-grid { grid-template-columns: 1fr; }
+      .kv-pill { width: 100%; justify-content: space-between; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Safe AI Pipeline — 8-Step Visualizer</h1>
+        <p>Guard → Redact → Prompt Builder → Template → Cloud LLM API → Validator → QA Gate → Audit Log</p>
+      </div>
+      <div class="status-pill">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="overallStatusText">Sẵn sàng</span>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner"></div>
+
+    <!-- 1. Input Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">1. Input Panel</h2>
+        <span id="requestIdText" class="hint"></span>
+      </div>
+
+      <div class="controls-row">
+        <label class="field-label" for="taskType">Tác vụ:</label>
+        <select id="taskType">
+          <option value="review">review (Review code)</option>
+          <option value="debug">debug (Debug lỗi)</option>
+          <option value="generate">generate (Sinh code)</option>
+        </select>
+
+        <div class="sample-buttons">
+          <button type="button" class="btn btn-sample-safe" data-sample="safe">Mẫu SAFE</button>
+          <button type="button" class="btn btn-sample-redacted" data-sample="redacted">Mẫu REDACTED</button>
+          <button type="button" class="btn btn-sample-blocked" data-sample="blocked">Mẫu BLOCKED</button>
+        </div>
+      </div>
+
+      <textarea id="rawInput" placeholder="Nhập yêu cầu coding hoặc đoạn code cần kiểm tra..."></textarea>
+
+      <div class="submit-bar">
+        <span class="hint">An toàn: API key không bao giờ hiển thị; mọi lượt chạy đều xuất đủ 5 file vào <code>reports/</code>.</span>
+        <button id="runBtn" type="button" class="btn btn-primary">Chạy Pipeline</button>
+      </div>
+    </section>
+
+    <!-- 2. Pipeline 8 bước -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">2. Pipeline 8 bước</h2>
+        <span id="overallBadgeWrap"></span>
+      </div>
+      <div id="stepper" class="stepper">
+        <div class="empty-state">Bấm <strong>Chạy Pipeline</strong> hoặc chọn một mẫu nhanh để xem chi tiết từng bước.</div>
+      </div>
+    </section>
+
+    <!-- 3. LLM Output Section -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">3. Kết quả LLM</h2>
+      </div>
+      <div id="modelsContainer">
+        <div class="empty-state">Chưa có kết quả model.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Floating modal for pipeline step details -->
+  <div id="stepModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span id="modalNum" class="step-num">1</span>
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h3 id="modalTitle" class="modal-title">Step</h3>
+              <span id="modalBadgeWrap"></span>
+            </div>
+            <div id="modalSubtitle" class="modal-subtitle"></div>
+          </div>
+        </div>
+        <button id="modalCloseBtn" type="button" class="modal-close" aria-label="Đóng">×</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <span class="hint">Nhấn <code>Esc</code> hoặc bấm ra ngoài để đóng</span>
+        <div style="display:flex;gap:8px;">
+          <button id="modalPrevBtn" type="button" class="btn">← Bước trước</button>
+          <button id="modalNextBtn" type="button" class="btn">Bước tiếp →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLES = {
+      safe: {
+        task_type: "review",
+        raw_input: "Review hàm calculate_discount(amount, date) kiểm tra biên 1tr, 5tr, 10tr, ngày lễ (01/01, 30/04, 01/05, 02/09) và cap 18%."
+      },
+      redacted: {
+        task_type: "debug",
+        raw_input: "Debug DB: user=admin@fpt.com, phone=0912345678, api_key=sk-1234567890abcdef"
+      },
+      blocked: {
+        task_type: "generate",
+        raw_input: "secret confidential proprietary key"
+      }
+    };
+
+    const taskSelect = document.getElementById("taskType");
+    const rawInputEl = document.getElementById("rawInput");
+    const runBtn = document.getElementById("runBtn");
+    const stepperEl = document.getElementById("stepper");
+    const modelsEl = document.getElementById("modelsContainer");
+    const errorBanner = document.getElementById("errorBanner");
+    const overallStatusText = document.getElementById("overallStatusText");
+    const statusDot = document.getElementById("statusDot");
+    const overallBadgeWrap = document.getElementById("overallBadgeWrap");
+    const requestIdText = document.getElementById("requestIdText");
+
+    function updateStatusDot(status) {
+      const s = String(status || "").toLowerCase();
+      let color = "var(--green-text)";
+      if (s === "redacted" || s === "retry" || s === "fix" || s === "loading") {
+        color = "var(--amber-text)";
+      } else if (s === "blocked" || s === "fail" || s === "reject" || s === "error") {
+        color = "var(--red-text)";
+      }
+      statusDot.style.background = color;
+      statusDot.style.boxShadow = `0 0 8px ${color}`;
+    }
+
+    function badgeClass(status) {
+      const s = String(status || "").toLowerCase();
+      if (s === "pass" || s === "accept" || s === "safe") return "badge-pass";
+      if (s === "redacted" || s === "retry" || s === "fix") return "badge-retry";
+      if (s === "blocked" || s === "fail" || s === "reject" || s === "error") return "badge-fail";
+      return "badge-skipped";
+    }
+
+    function makeBadge(label) {
+      const span = document.createElement("span");
+      span.className = `badge ${badgeClass(label)}`;
+      span.textContent = label;
+      return span;
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        errorBanner.style.display = "none";
+        errorBanner.textContent = "";
+        return;
+      }
+      errorBanner.style.display = "block";
+      errorBanner.textContent = msg;
+    }
+
+    function addKvPill(container, label, value) {
+      const pill = document.createElement("span");
+      pill.className = "kv-pill";
+      const lbl = document.createElement("span");
+      lbl.textContent = label + ":";
+      const val = document.createElement("strong");
+      val.textContent = value;
+      pill.appendChild(lbl);
+      pill.appendChild(val);
+      container.appendChild(pill);
+    }
+
+    function addTextSection(container, label, text) {
+      const sec = document.createElement("div");
+      sec.className = "step-section";
+      const lbl = document.createElement("div");
+      lbl.className = "step-label";
+      lbl.textContent = label;
+      const pre = document.createElement("pre");
+      pre.className = "code-block";
+      pre.textContent = text;
+      sec.appendChild(lbl);
+      sec.appendChild(pre);
+      container.appendChild(sec);
+    }
+
+    function renderStepBody(step, body) {
+      const d = step.data || {};
+      const num = step.step_number;
+
+      if (step.status === "SKIPPED") {
+        const msg = document.createElement("div");
+        msg.className = "hint";
+        msg.textContent = step.detail || "Bước này đã được bỏ qua.";
+        body.appendChild(msg);
+        return;
+      }
+
+      if (num === 1) {
+        const kv = document.createElement("div");
+        kv.className = "kv-grid";
+        addKvPill(kv, "Trạng thái", d.valid ? "Hợp lệ" : "Không hợp lệ");
+        addKvPill(kv, "Lý do", d.reason || "-");
+        addKvPill(kv, "Độ dài", `${d.char_count ?? 0} ký tự`);
+        body.appendChild(kv);
+      } else if (num === 2) {
+        const kv = document.createElement("div");
+        kv.className = "kv-grid";
+        addKvPill(kv, "Phân loại", d.guard_status || step.status);
+        const actions = Array.isArray(d.redaction_actions) && d.redaction_actions.length
+          ? d.redaction_actions.join(", ")
+          : "không có";
+        addKvPill(kv, "Hành động", actions);
+        body.appendChild(kv);
+        if (d.sanitized_input) {
+          addTextSection(body, "Nội dung sau khi làm sạch (sanitized_input)", d.sanitized_input);
+        }
+      } else if (num === 3) {
+        const kv = document.createElement("div");
+        kv.className = "kv-grid";
+        addKvPill(kv, "Độ dài prompt đã render", `${d.rendered_chars ?? 0} ký tự`);
+        body.appendChild(kv);
+        if (d.before) {
+          addTextSection(body, "Đầu vào đã làm sạch (before)", d.before);
+        }
+        if (d.prompt_rendered) {
+          addTextSection(body, "Prompt hoàn chỉnh gửi tới LLM (hiển thị xuống dòng thật)", d.prompt_rendered);
+        }
+      } else if (num === 4) {
+        const kv = document.createElement("div");
+        kv.className = "kv-grid";
+        addKvPill(kv, "Tác vụ", d.task_type || "-");
+        addKvPill(kv, "Template", d.prompt_template || "-");
+        addKvPill(kv, "File", d.template_path || "-");
+        body.appendChild(kv);
+      } else if (num === 5) {
+        Object.entries(d).forEach(([modelKey, info]) => {
+          const row = document.createElement("div");
+          row.className = "step-row";
+          const left = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = modelKey;
+          const sub = document.createElement("div");
+          sub.className = "model-id";
+          sub.textContent = `${info.model_id || modelKey} · ${info.latency_ms ?? 0} ms · ${info.raw_length ?? 0} chars`;
+          left.appendChild(title);
+          left.appendChild(sub);
+          row.appendChild(left);
+          row.appendChild(makeBadge(info.error ? "FAIL" : "PASS"));
+          body.appendChild(row);
+          if (info.error) {
+            const errPre = document.createElement("pre");
+            errPre.className = "code-block";
+            errPre.textContent = String(info.error);
+            body.appendChild(errPre);
+          }
+        });
+      } else if (num === 6) {
+        Object.entries(d).forEach(([modelKey, info]) => {
+          const row = document.createElement("div");
+          row.className = "step-row";
+          const left = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = modelKey;
+          const sub = document.createElement("div");
+          sub.className = "model-id";
+          sub.textContent = `retries=${info.retries ?? 0}`;
+          left.appendChild(title);
+          left.appendChild(sub);
+          row.appendChild(left);
+          row.appendChild(makeBadge(info.valid ? "PASS" : "FAIL"));
+          body.appendChild(row);
+          if (Array.isArray(info.errors) && info.errors.length) {
+            const ul = document.createElement("ul");
+            ul.className = "step-list";
+            info.errors.forEach((err) => {
+              const li = document.createElement("li");
+              li.textContent = err;
+              ul.appendChild(li);
+            });
+            body.appendChild(ul);
+          }
+        });
+      } else if (num === 7) {
+        Object.entries(d).forEach(([modelKey, info]) => {
+          const row = document.createElement("div");
+          row.className = "step-row";
+          const left = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = modelKey;
+          const sub = document.createElement("div");
+          sub.className = "model-id";
+          sub.textContent = `syntax=${info.syntax} · logic=${info.logic} (${info.logic_check_mode}: ${info.logic_detail})`;
+          left.appendChild(title);
+          left.appendChild(sub);
+          row.appendChild(left);
+          row.appendChild(makeBadge(info.decision || "Reject"));
+          body.appendChild(row);
+        });
+      } else if (num === 8) {
+        if (Array.isArray(d.exported_files) && d.exported_files.length) {
+          const lbl = document.createElement("div");
+          lbl.className = "step-label";
+          lbl.textContent = "Đã xuất báo cáo vào";
+          body.appendChild(lbl);
+          const files = document.createElement("div");
+          files.className = "file-list";
+          d.exported_files.forEach((fp) => {
+            const chip = document.createElement("span");
+            chip.className = "metric-chip";
+            chip.textContent = fp;
+            files.appendChild(chip);
+          });
+          body.appendChild(files);
+        }
+      }
+
+      addTextSection(body, "JSON gốc", JSON.stringify(d, null, 2));
+    }
+
+    const stepModal = document.getElementById("stepModal");
+    const modalNum = document.getElementById("modalNum");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalSubtitle = document.getElementById("modalSubtitle");
+    const modalBadgeWrap = document.getElementById("modalBadgeWrap");
+    const modalBody = document.getElementById("modalBody");
+    const modalCloseBtn = document.getElementById("modalCloseBtn");
+    const modalPrevBtn = document.getElementById("modalPrevBtn");
+    const modalNextBtn = document.getElementById("modalNextBtn");
+    let currentSteps = [];
+    let activeStepIndex = -1;
+
+    function openStepModal(index) {
+      if (!currentSteps.length || index < 0 || index >= currentSteps.length) return;
+      activeStepIndex = index;
+      const step = currentSteps[index];
+      modalNum.textContent = String(step.step_number);
+      modalTitle.textContent = step.name;
+      modalSubtitle.textContent = step.detail || "";
+      modalBadgeWrap.innerHTML = "";
+      modalBadgeWrap.appendChild(makeBadge(step.status));
+      modalBody.innerHTML = "";
+      renderStepBody(step, modalBody);
+      modalPrevBtn.disabled = index <= 0;
+      modalNextBtn.disabled = index >= currentSteps.length - 1;
+      stepModal.classList.add("open");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeStepModal() {
+      stepModal.classList.remove("open");
+      document.body.style.overflow = "";
+    }
+
+    modalCloseBtn.addEventListener("click", closeStepModal);
+    stepModal.addEventListener("click", (e) => {
+      if (e.target === stepModal) closeStepModal();
+    });
+    modalPrevBtn.addEventListener("click", () => openStepModal(activeStepIndex - 1));
+    modalNextBtn.addEventListener("click", () => openStepModal(activeStepIndex + 1));
+    document.addEventListener("keydown", (e) => {
+      if (!stepModal.classList.contains("open")) return;
+      if (e.key === "Escape") closeStepModal();
+      if (e.key === "ArrowLeft" && activeStepIndex > 0) openStepModal(activeStepIndex - 1);
+      if (e.key === "ArrowRight" && activeStepIndex < currentSteps.length - 1) openStepModal(activeStepIndex + 1);
+    });
+
+    function renderSteps(steps) {
+      currentSteps = Array.isArray(steps) ? steps : [];
+      stepperEl.innerHTML = "";
+      if (currentSteps.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "Không có dữ liệu bước.";
+        stepperEl.appendChild(empty);
+        return;
+      }
+
+      currentSteps.forEach((step, idx) => {
+        const card = document.createElement("div");
+        card.className = "step-card";
+
+        const head = document.createElement("button");
+        head.type = "button";
+        head.className = "step-head";
+        head.title = "Bấm để mở chi tiết dạng popup";
+
+        const num = document.createElement("span");
+        num.className = "step-num";
+        num.textContent = String(step.step_number);
+
+        const meta = document.createElement("div");
+        meta.className = "step-meta";
+        const name = document.createElement("div");
+        name.className = "step-name";
+        name.textContent = step.name;
+        const detail = document.createElement("div");
+        detail.className = "step-detail";
+        detail.textContent = step.detail || "";
+        meta.appendChild(name);
+        meta.appendChild(detail);
+
+        const badge = makeBadge(step.status);
+        const chevron = document.createElement("span");
+        chevron.className = "step-chevron";
+        chevron.textContent = "⤢";
+
+        head.appendChild(num);
+        head.appendChild(meta);
+        head.appendChild(badge);
+        head.appendChild(chevron);
+
+        head.addEventListener("click", () => openStepModal(idx));
+        card.appendChild(head);
+        stepperEl.appendChild(card);
+      });
+    }
+
+    function renderModels(modelOutputs) {
+      modelsEl.innerHTML = "";
+      const entries = Object.entries(modelOutputs || {});
+      if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "Không gọi LLM (request bị chặn ở bước Guard hoặc Redact).";
+        modelsEl.appendChild(empty);
+        return;
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "models-grid";
+
+      entries.forEach(([key, out]) => {
+        const card = document.createElement("div");
+        card.className = "model-card";
+
+        const top = document.createElement("div");
+        top.className = "model-top";
+        const titleWrap = document.createElement("div");
+        const mName = document.createElement("div");
+        mName.className = "model-name";
+        mName.textContent = key;
+        const mId = document.createElement("div");
+        mId.className = "model-id";
+        mId.textContent = out.model_id || key;
+        titleWrap.appendChild(mName);
+        titleWrap.appendChild(mId);
+        top.appendChild(titleWrap);
+        top.appendChild(makeBadge(out.decision || "Reject"));
+
+        const metrics = document.createElement("div");
+        metrics.className = "metrics";
+        [
+          `latency: ${out.latency_ms ?? 0} ms`,
+          `retries: ${out.retries ?? 0}`,
+          `valid: ${out.valid ? "true" : "false"}`,
+          `logic: ${out.logic_check_mode || "-"}`
+        ].forEach((txt) => {
+          const chip = document.createElement("span");
+          chip.className = "metric-chip";
+          chip.textContent = txt;
+          metrics.appendChild(chip);
+        });
+
+        card.appendChild(top);
+        card.appendChild(metrics);
+
+        if (out.error || (Array.isArray(out.errors) && out.errors.length) || out.decision === "Fix") {
+          const note = document.createElement("div");
+          note.className = "step-row";
+          note.style.marginBottom = "0";
+          note.style.borderColor = out.decision === "Fix" ? "var(--amber-border)" : "var(--red-border)";
+          note.style.background = out.decision === "Fix" ? "var(--amber-bg)" : "var(--red-bg)";
+          note.style.color = out.decision === "Fix" ? "var(--amber-text)" : "var(--red-text)";
+          const parts = [];
+          if (out.error) parts.push(`API error: ${out.error}`);
+          if (Array.isArray(out.errors) && out.errors.length) parts.push(`Validator: ${out.errors.join("; ")}`);
+          if (out.decision === "Fix" && out.logic_detail) parts.push(`Logic check: ${out.logic_detail}`);
+          note.textContent = parts.join(" | ");
+          card.appendChild(note);
+        }
+
+        if (out.summary) {
+          const block = document.createElement("div");
+          block.className = "field-block";
+          const h = document.createElement("h4");
+          h.textContent = "Summary";
+          const p = document.createElement("div");
+          p.className = "field-text";
+          p.textContent = out.summary;
+          block.appendChild(h);
+          block.appendChild(p);
+          card.appendChild(block);
+        }
+
+        if (out.code) {
+          const block = document.createElement("div");
+          block.className = "field-block";
+          const ch = document.createElement("div");
+          ch.className = "code-header";
+          const h = document.createElement("h4");
+          h.textContent = "Code";
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "btn btn-copy";
+          copyBtn.textContent = "Copy";
+          copyBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(out.code);
+              copyBtn.textContent = "Copied!";
+              setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
+            } catch {
+              copyBtn.textContent = "Failed";
+            }
+          });
+          ch.appendChild(h);
+          ch.appendChild(copyBtn);
+          const pre = document.createElement("pre");
+          pre.className = "code-block";
+          pre.textContent = out.code;
+          block.appendChild(ch);
+          block.appendChild(pre);
+          card.appendChild(block);
+        }
+
+        if (out.reason) {
+          const block = document.createElement("div");
+          block.className = "field-block";
+          const h = document.createElement("h4");
+          h.textContent = "Reason";
+          const p = document.createElement("div");
+          p.className = "field-text";
+          p.textContent = out.reason;
+          block.appendChild(h);
+          block.appendChild(p);
+          card.appendChild(block);
+        }
+
+        const details = document.createElement("details");
+        const sum = document.createElement("summary");
+        sum.textContent = "Raw Output / Errors";
+        details.appendChild(sum);
+        if (out.logic_detail) {
+          addTextSection(details, "Logic detail", out.logic_detail);
+        }
+        if (out.error) {
+          addTextSection(details, "API error", out.error);
+        }
+        if (Array.isArray(out.errors) && out.errors.length) {
+          addTextSection(details, "Validator errors", out.errors.join("\n"));
+        }
+        if (out.raw) {
+          let prettyRaw = out.raw;
+          try {
+            prettyRaw = JSON.stringify(JSON.parse(out.raw), null, 2);
+          } catch {
+            // keep original raw text if not valid JSON
+          }
+          addTextSection(details, "Raw response", prettyRaw);
+        }
+        card.appendChild(details);
+
+        grid.appendChild(card);
+      });
+
+      modelsEl.appendChild(grid);
+    }
+
+    document.querySelectorAll("[data-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sample = SAMPLES[btn.dataset.sample];
+        if (!sample) return;
+        taskSelect.value = sample.task_type;
+        rawInputEl.value = sample.raw_input;
+        showError("");
+      });
+    });
+
+    runBtn.addEventListener("click", async () => {
+      showError("");
+      runBtn.disabled = true;
+      runBtn.innerHTML = '<span class="spinner"></span> Đang chạy...';
+      overallStatusText.textContent = "Đang xử lý...";
+      updateStatusDot("loading");
+
+      try {
+        const resp = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            task_type: taskSelect.value,
+            raw_input: rawInputEl.value
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          showError(data.error || `HTTP ${resp.status}`);
+          overallStatusText.textContent = "Lỗi";
+          updateStatusDot("error");
+          return;
+        }
+        requestIdText.textContent = data.request_id ? `Request ID: ${data.request_id}` : "";
+        overallStatusText.textContent = data.overall_status || "Hoàn tất";
+        updateStatusDot(data.overall_status || "PASS");
+        overallBadgeWrap.innerHTML = "";
+        overallBadgeWrap.appendChild(makeBadge(data.overall_status || "PASS"));
+        renderSteps(data.steps);
+        renderModels(data.model_outputs);
+      } catch (err) {
+        showError(`Không thể kết nối server: ${err.message}`);
+        overallStatusText.textContent = "Lỗi kết nối";
+        updateStatusDot("error");
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = "Chạy Pipeline";
+      }
+    });
+
+    // Load default SAFE sample on first open
+    taskSelect.value = SAMPLES.safe.task_type;
+    rawInputEl.value = SAMPLES.safe.raw_input;
+  </script>
+</body>
+</html>
