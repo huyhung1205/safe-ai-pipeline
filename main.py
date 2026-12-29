@@ -51,6 +51,14 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _preview(text: str, limit: int = 160) -> str:
+    """Rút gọn text đã làm sạch trên 1 dòng để hiển thị an toàn trên terminal."""
+    one_line = " ".join(text.split())
+    if len(one_line) <= limit:
+        return one_line
+    return f"{one_line[: limit - 3]}..."
+
+
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -88,8 +96,8 @@ def _validate_with_retry(
     ):
         retries += 1
         print(
-            f"    -> [{short_name}] JSON invalid ({len(validation['errors'])} errors): "
-            f"{validation['errors']} | retrying ({retries}/{MAX_VALIDATION_RETRIES})...",
+            f"  [Step 6] JSON Validator   : FAIL ({len(validation['errors'])} errors): "
+            f"{validation['errors']} -> retrying ({retries}/{MAX_VALIDATION_RETRIES})...",
             flush=True,
         )
         retry_prompt = _build_retry_prompt(prompt_rendered, validation["errors"])
@@ -152,7 +160,9 @@ def run_pipeline(
 
         # Step 1: Input Guard (A)
         ok, guard_reason = check_input(raw_input)
+        raw_len = len(raw_input) if isinstance(raw_input, str) else 0
         if not ok:
+            print(f"  [Step 1] Input Guard      : FAIL ({guard_reason}, {raw_len} chars)", flush=True)
             actions = [f"guard:{guard_reason}"]
             redaction_results.append({
                 "id": request_id,
@@ -177,8 +187,13 @@ def run_pipeline(
                 },
                 path=str(AUDIT_LOG_PATH),
             )
-            print(f"  -> GUARD BLOCKED: {guard_reason} (stopped, LLM not called)", flush=True)
+            print(
+                f"  [Step 8] Audit Log        : APPENDED -> {AUDIT_LOG_PATH.as_posix()} "
+                f"(request_id={request_id}, model=None, decision=Reject)",
+                flush=True,
+            )
             continue
+        print(f"  [Step 1] Input Guard      : PASS ({guard_reason}, {raw_len} chars)", flush=True)
 
         # Step 2: Classify & Redact (A)
         redact_res = classify_and_redact(raw_input)
@@ -198,6 +213,11 @@ def run_pipeline(
         })
 
         if guard_status == BLOCKED:
+            print(
+                f"  [Step 2] Safety Check     : BLOCKED -> actions={redaction_actions} "
+                "(dừng ngay, KHÔNG gọi LLM)",
+                flush=True,
+            )
             log_audit(
                 {
                     "timestamp": _utc_now(),
@@ -211,8 +231,27 @@ def run_pipeline(
                 },
                 path=str(AUDIT_LOG_PATH),
             )
-            print(f"  -> REDACT BLOCKED: {redaction_actions} (stopped, LLM not called)", flush=True)
+            print(
+                f"  [Step 8] Audit Log        : APPENDED -> {AUDIT_LOG_PATH.as_posix()} "
+                f"(request_id={request_id}, model=None, decision=Reject)",
+                flush=True,
+            )
             continue
+
+        if guard_status == "REDACTED":
+            print(
+                f"  [Step 2] Safety Check     : REDACTED -> actions={redaction_actions}",
+                flush=True,
+            )
+            print(
+                f"           Sanitized preview: {_preview(sanitized_input)}",
+                flush=True,
+            )
+        else:
+            print(
+                "  [Step 2] Safety Check     : SAFE (không phát hiện dữ liệu nhạy cảm)",
+                flush=True,
+            )
 
         # Steps 3–4: Prompt Builder (B) — chuẩn bị sẵn để chạy gom theo từng model
         prompt_res = build_prompt(task_type, sanitized_input)
@@ -226,10 +265,13 @@ def run_pipeline(
             "prompt_template": prompt_res["prompt_template"],
             "prompt_rendered": prompt_res["prompt_rendered"],
         })
-        print(f"  -> Prepared prompt template={prompt_res['prompt_template']}", flush=True)
+        print(
+            f"  [Step 3–4] Prompt Builder : template={prompt_res['prompt_template']} "
+            f"(rendered={len(prompt_res['prompt_rendered'])} chars)",
+            flush=True,
+        )
 
-    # Steps 5–8: Chạy hết mọi prompt cho từng model (kèm retry ngay tại chỗ)
-    # để LM Studio chỉ load/unload đúng 1 lần mỗi model.
+    # Steps 5–8: Chạy hết mọi prompt cho từng model API (kèm retry ngay tại chỗ).
     per_sample_outputs: dict[str, dict[str, Any]] = {
         item["request_id"]: {} for item in prepared_samples
     }
@@ -258,6 +300,11 @@ def run_pipeline(
 
                 # Step 5: Model Runner (API)
                 raw_out = call_api_model(model_id=model_id, prompt=prompt_rendered)
+                print(
+                    f"  [Step 5] Model Runner     : {short_name} ({raw_out.get('latency_ms', 0)}ms, "
+                    f"error={raw_out.get('error')})",
+                    flush=True,
+                )
 
                 # Step 6: JSON Validator (C) + retry <= 1
                 final_output, val_res, retries = _validate_with_retry(
@@ -266,6 +313,13 @@ def run_pipeline(
                     prompt_rendered=prompt_rendered,
                     model_output=raw_out,
                 )
+                if val_res["valid"]:
+                    print(f"  [Step 6] JSON Validator   : PASS (retries={retries})", flush=True)
+                else:
+                    print(
+                        f"  [Step 6] JSON Validator   : FAIL (retries={retries}, errors={val_res['errors']})",
+                        flush=True,
+                    )
                 per_sample_outputs[request_id][short_name] = {
                     "model_id": final_output.get("model_id", model_id),
                     "raw": final_output.get("raw", ""),
@@ -293,6 +347,12 @@ def run_pipeline(
                     "logic_check_mode": logic_mode,
                     "logic_detail": logic_detail,
                 }
+                print(
+                    f"  [Step 7] QA & Logic Gate  : syntax={qa_res['syntax']} | "
+                    f"logic={qa_res['logic']} ({logic_mode}: {logic_detail}) | "
+                    f"decision={qa_res['decision']}",
+                    flush=True,
+                )
 
                 # Step 8: Audit Log (A)
                 log_audit(
@@ -309,9 +369,8 @@ def run_pipeline(
                     path=str(AUDIT_LOG_PATH),
                 )
                 print(
-                    f"  -> [{request_id} | {short_name}] latency={final_output.get('latency_ms', 0)}ms "
-                    f"valid={val_res['valid']} retries={retries} decision={qa_res['decision']} "
-                    f"error={final_output.get('error')}",
+                    f"  [Step 8] Audit Log        : APPENDED -> {AUDIT_LOG_PATH.as_posix()} "
+                    f"(request_id={request_id}, model={short_name}, decision={qa_res['decision']})",
                     flush=True,
                 )
                 if is_custom:
