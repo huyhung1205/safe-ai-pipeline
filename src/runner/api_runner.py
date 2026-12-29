@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +24,8 @@ DEFAULT_MODEL_1 = "gpt-4o-mini"
 DEFAULT_MODEL_2 = "gpt-4.1-mini"
 DEFAULT_SYSTEM_PROMPT = "You are a concise coding assistant. Return ONLY valid JSON."
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+MAX_RATE_LIMIT_RETRIES = 3
+_RETRY_AFTER_RE = re.compile(r"try again in\s+([\d.]+)\s*s", re.IGNORECASE)
 
 _PLACEHOLDER_KEYS = {"", "your_api_key_here", "YOUR_API_KEY_HERE", "REPLACE_ME"}
 
@@ -70,7 +73,7 @@ def call_api_model(
     prompt: str,
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     temperature: float = 0.1,
-    max_tokens: int = 700,
+    max_tokens: int = 900,
     timeout: int = 60,
 ) -> dict[str, Any]:
     """Gọi 1 model OpenAI-compatible tại `{LLM_API_BASE}/chat/completions`."""
@@ -93,40 +96,58 @@ def call_api_model(
         ],
         "temperature": temperature,
         "max_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": "safe-ai-pipeline/1.0",
-        },
-        method="POST",
-    )
+    encoded_payload = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "User-Agent": "safe-ai-pipeline/1.0",
+    }
 
     start = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            body = resp.read().decode("utf-8")
+    body = ""
+    latency_ms = 0
+    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+        req = urllib.request.Request(
+            url,
+            data=encoded_payload,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read().decode("utf-8")
+                latency_ms = int((time.perf_counter() - start) * 1000)
+            break
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="ignore")
+            is_rate_limit = e.code == 429 and "rate_limit_exceeded" in detail
+            if is_rate_limit and attempt < MAX_RATE_LIMIT_RETRIES:
+                match = _RETRY_AFTER_RE.search(detail)
+                wait_sec = min(float(match.group(1)) + 1.5, 65.0) if match else 10.0
+                print(
+                    f"    -> [{model_id}] rate limit (429), waiting {wait_sec:.1f}s "
+                    f"(attempt {attempt + 1}/{MAX_RATE_LIMIT_RETRIES})...",
+                    flush=True,
+                )
+                time.sleep(wait_sec)
+                continue
             latency_ms = int((time.perf_counter() - start) * 1000)
-    except urllib.error.HTTPError as e:
-        latency_ms = int((time.perf_counter() - start) * 1000)
-        detail = e.read().decode("utf-8", errors="ignore")
-        return {
-            "model_id": model_id,
-            "raw": "",
-            "latency_ms": latency_ms,
-            "error": f"HTTP {e.code}: {_scrub_secret(detail, api_key)}",
-        }
-    except Exception as e:
-        latency_ms = int((time.perf_counter() - start) * 1000)
-        return {
-            "model_id": model_id,
-            "raw": "",
-            "latency_ms": latency_ms,
-            "error": _scrub_secret(str(e), api_key),
-        }
+            return {
+                "model_id": model_id,
+                "raw": "",
+                "latency_ms": latency_ms,
+                "error": f"HTTP {e.code}: {_scrub_secret(detail, api_key)}",
+            }
+        except Exception as e:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            return {
+                "model_id": model_id,
+                "raw": "",
+                "latency_ms": latency_ms,
+                "error": _scrub_secret(str(e), api_key),
+            }
 
     try:
         data = json.loads(body)
@@ -161,7 +182,7 @@ def run_api_model(
     prompt: str,
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     temperature: float = 0.1,
-    max_tokens: int = 700,
+    max_tokens: int = 900,
     timeout: int = 60,
 ) -> dict[str, dict[str, Any]]:
     """Chạy tuần tự cả 2 model API theo đúng Data Contract của dự án."""
