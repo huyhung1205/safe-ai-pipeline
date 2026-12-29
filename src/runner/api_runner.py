@@ -24,7 +24,8 @@ DEFAULT_MODEL_1 = "gpt-4o-mini"
 DEFAULT_MODEL_2 = "gpt-4.1-mini"
 DEFAULT_SYSTEM_PROMPT = "You are a concise coding assistant. Return ONLY valid JSON."
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
-MAX_RATE_LIMIT_RETRIES = 3
+MAX_RATE_LIMIT_RETRIES = 5
+DEFAULT_MAX_TOKENS = 1500
 _RETRY_AFTER_RE = re.compile(r"try again in\s+([\d.]+)\s*s", re.IGNORECASE)
 
 _PLACEHOLDER_KEYS = {"", "your_api_key_here", "YOUR_API_KEY_HERE", "REPLACE_ME"}
@@ -90,11 +91,11 @@ def call_api_model(
     api_base, api_key, _ = get_api_config()
 
     if max_tokens is None:
-        raw_max = os.environ.get("LLM_MAX_TOKENS", "1000").strip()
+        raw_max = os.environ.get("LLM_MAX_TOKENS", str(DEFAULT_MAX_TOKENS)).strip()
         try:
             max_tokens = int(raw_max)
         except ValueError:
-            max_tokens = 1000
+            max_tokens = DEFAULT_MAX_TOKENS
 
     if api_key in _PLACEHOLDER_KEYS:
         return {
@@ -125,7 +126,8 @@ def call_api_model(
     body = ""
     latency_ms = 0
     dropped_json_mode = False
-    for attempt in range(MAX_RATE_LIMIT_RETRIES + 2):
+    rate_limit_attempts = 0
+    while True:
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
@@ -150,19 +152,20 @@ def call_api_model(
                 dropped_json_mode = True
                 payload.pop("response_format", None)
                 if "max completion tokens reached" in detail:
-                    payload["max_tokens"] = min(max_tokens * 2, 2000)
+                    payload["max_tokens"] = min(max_tokens * 2, 2500)
                 print(
                     f"    -> [{model_id}] json_validate_failed (400), retrying without response_format...",
                     flush=True,
                 )
                 continue
             is_rate_limit = e.code == 429 and "rate_limit_exceeded" in detail
-            if is_rate_limit and attempt < MAX_RATE_LIMIT_RETRIES:
+            if is_rate_limit and rate_limit_attempts < MAX_RATE_LIMIT_RETRIES:
+                rate_limit_attempts += 1
                 match = _RETRY_AFTER_RE.search(detail)
-                wait_sec = min(float(match.group(1)) + 1.5, 65.0) if match else 10.0
+                wait_sec = min(float(match.group(1)) + 2.0, 65.0) if match else 10.0
                 print(
                     f"    -> [{model_id}] rate limit (429), waiting {wait_sec:.1f}s "
-                    f"(attempt {attempt + 1}/{MAX_RATE_LIMIT_RETRIES})...",
+                    f"(attempt {rate_limit_attempts}/{MAX_RATE_LIMIT_RETRIES})...",
                     flush=True,
                 )
                 time.sleep(wait_sec)
