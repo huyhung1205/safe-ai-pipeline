@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,8 @@ from src.validator.json_validator import validate_output
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML_PATH = BASE_DIR / "templates" / "index.html"
-REPORTS_DIR = BASE_DIR / "reports"
+# Vercel serverless chỉ cho phép ghi vào /tmp (thư mục repo là read-only).
+REPORTS_DIR = Path("/tmp/reports") if os.environ.get("VERCEL") else BASE_DIR / "reports"
 AUDIT_LOG_PATH = REPORTS_DIR / "audit_log.jsonl"
 VALID_TASKS = ("review", "debug", "generate")
 MAX_VALIDATION_RETRIES = 1
