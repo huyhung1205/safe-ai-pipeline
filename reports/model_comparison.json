@@ -1,0 +1,195 @@
+{
+  "generated_at": "2026-12-29T02:46:58+00:00",
+  "generated_by": "python main.py --scenario all",
+  "models": {
+    "gpt-oss-20b": "openai/gpt-oss-20b",
+    "qwen3.8-27b": "qwen/qwen3.8-27b"
+  },
+  "total_llm_requests": 8,
+  "results": [
+    {
+      "request_id": "M01",
+      "scenario": "safe",
+      "task_type": "review",
+      "guard_status": "SAFE",
+      "prompt_template": "review_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"review\",\"summary\":\"Đánh giá hàm tính giảm giá: kiểm tra ngưỡng, ngày lễ, giới hạn 18% và xử lý ngoại lệ.\",\"code\":\"from decimal import Decimal, ROUND_HALF_UP\\nfrom datetime import date\\n\\n# Ngưỡng giảm giá (đơn vị: đồng)\\nTHRESHOLDS = [\\n    (Decimal('1000000'), Decimal('0.05')),  # 1 triệu => 5%\\n    (Decimal('5000000'), Decimal('0.10')),  # 5 triệu => 10%\\n    (Decimal('10000000'), Decimal('0.15')), # 10 triệu => 15%\\n]\\n# Ngày lễ (định dạng YYYY-MM-DD)\\nHOLIDAYS = {\\n    date(2024, 1, 1),  # Năm mới\\n    date(2024, 4, 30), # Lễ hội\\n    date(2024, 12, 25),# Giáng sinh\\n}\\n# Giới hạn giảm giá tối đa\\nMAX_DISCOUNT = Decimal('0.18')\\n\\n\\ndef calculate_discount(amount, discount_date):\\n    \\\"\\\"\\\"Tính phần trăm giảm giá dựa trên số tiền và ngày.\\n\\n    Parameters:\\n        amount (int|float|Decimal): Số tiền (đồng).\\n        discount_date (datetime.date): Ngày tính giảm giá.\\n\\n    Returns:\\n        Decimal: Phần trăm giảm giá (0-1).\\n    \\\"\\\"\\\"\\n    # Kiểm tra kiểu dữ liệu\\n    if not isinstance(amount, (int, float, Decimal)):\\n        raise TypeError('amount must be int, float, or Decimal')\\n    if not isinstance(discount_date, date):\\n        raise TypeError('discount_date must be datetime.date')\\n\\n    amount = Decimal(str(amount))\\n    if amount < 0:\\n        raise ValueError('amount cannot be negative')\\n\\n    # Xác định giảm giá cơ bản\\n    discount = Decimal('0')\\n    for threshold, rate in THRESHOLDS:\\n        if amount >= threshold:\\n            discount = rate\\n    # Thêm giảm giá ngày lễ\\n    if discount_date in HOLIDAYS:\\n        discount += Decimal('0.05')\\n    # Giới hạn giảm giá\\n    if discount > MAX_DISCOUNT:\\n        discount = MAX_DISCOUNT\\n    # Làm tròn đến 4 chữ số thập phân\\n    return discount.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)\\n\\n# Ví dụ sử dụng\\nif __name__ == '__main__':\\n    print(calculate_discount(12000000, date(2024, 12, 25)))  # 0.1800 (đã cap)\\n    print(calculate_discount(3000000, date(2024, 5, 1)))   # 0.0500\\n    print(calculate_discount(6000000, date(2024, 4, 30)))   # 0.1500 (10% + 5%)\\n\",\"reason\":\"Hàm gốc thiếu kiểm tra kiểu dữ liệu, không xử lý số tiền âm, không giới hạn giảm giá, và không tính ngày lễ. Đoạn code mới thêm kiểm tra, sử dụng Decimal cho độ chính xác, áp dụng cap 18%, và hỗ trợ ngày lễ. Cấu trúc rõ ràng, dễ bảo trì và an toàn hơn.\"}",
+          "latency_ms": 2099,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"review\",\n  \"summary\": \"Đề xuất cải thiện hàm calculate_discount với xử lý biên, ngày lễ và giới hạn 18%.\",\n  \"code\": \"from datetime import datetime\\n\\ndef calculate_discount(amount, date):\\n    if not isinstance(amount, (int, float)) or amount < 0:\\n        raise ValueError(\\\"Amount must be a non-negative number\\\")\\n    if not isinstance(date, datetime):\\n        raise TypeError(\\\"Date must be a datetime object\\\")\\n    \\n    discount = 0.0\\n    if amount >= 10000000:\\n        discount = 0.15\\n    elif amount >= 5000000:\\n        discount = 0.10\\n    elif amount >= 1000000:\\n        discount = 0.05\\n    \\n    if date.month == 12 and date.day == 25:\\n        discount += 0.03\\n    \\n    discount = min(discount, 0.18)\\n    return amount * discount\",\n  \"reason\": \"Thêm kiểm tra kiểu dữ liệu, xử lý ngày lễ, và giới hạn chiết khấu tối đa 18%.\"\n}",
+          "latency_ms": 1222,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M02",
+      "scenario": "redacted",
+      "task_type": "review",
+      "guard_status": "REDACTED",
+      "prompt_template": "review_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"review\",\"summary\":\"Index not used because LOWER and DATE casts prevent index usage; rewrite query with functional indexes and parameterized Python code.\",\"code\":\"import psycopg2\\nfrom datetime import datetime\\n\\ndef fetch_orders(conn, emails, phone, target_date):\\n    \\\"\\\"\\\"Retrieve orders for given emails, phone and date using parameterized query.\\n    Assumes functional indexes on lower(email) and date_trunc('day', created_at).\\\"\\\"\\\"\\n    query = (\\n        \\\"SELECT o.* FROM customers c JOIN orders o ON o.customer_id = c.id \\\"\\n        \\\"WHERE lower(c.email) = ANY(%s) AND c.phone <> %s \\\"\\n        \\\"AND o.created_at >= %s AND o.created_at < %s\\\"\\n    )\\n    start = datetime.combine(target_date, datetime.min.time())\\n    end = datetime.combine(target_date, datetime.max.time())\\n    with conn.cursor() as cur:\\n        cur.execute(query, (emails, phone, start, end))\\n        return cur.fetchall()\\n\\n# Example usage:\\n# conn = psycopg2.connect(dsn)\\n# results = fetch_orders(conn, ['user1@example.com','user2@example.com'], '1234567890', datetime(2026,12,1).date())\\n\",\"reason\":\"LOWER(c.email) and DATE(o.created_at) cast prevent index usage; using functional indexes on lower(email) and date_trunc('day', created_at) or rewriting with BETWEEN allows index scan. Parameterized query protects against injection and lets PostgreSQL cache plan.\"}",
+          "latency_ms": 1182,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"review\",\n  \"summary\": \"Query chậm do hàm LOWER và DATE làm mất hiệu lực index; cần dùng index function-based và range scan.\",\n  \"code\": \"CREATE INDEX idx_customers_email_lower ON customers (LOWER(email));\\nCREATE INDEX idx_orders_created_at ON orders (created_at);\\n\\nSELECT c.id, c.email, o.id, o.created_at\\nFROM customers c\\nJOIN orders o ON o.customer_id = c.id\\nWHERE LOWER(c.email) IN ('[REDACTED_EMAIL]', '[REDACTED_EMAIL]')\\n  AND c.phone <> '[REDACTED_PHONE]'\\n  AND o.created_at >= '2026-12-01'::timestamp\\n  AND o.created_at < '2026-12-02'::timestamp;\",\n  \"reason\": \"Hàm LOWER() và DATE() áp dụng lên cột có index khiến PostgreSQL không thể dùng index (index scan). Chuyển sang index function-based cho email và dùng range scan (>= và <) cho created_at để tối ưu hiệu suất.\"\n}",
+          "latency_ms": 759,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M03",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"debug\",\"summary\":\"Sửa lỗi kết nối DB bằng cách sử dụng tham số đúng và xử lý ngoại lệ\",\"code\":\"import os\\nimport psycopg2\\nfrom psycopg2 import OperationalError\\n\\ndef connect_db(user, password, host='localhost', port=5432, dbname='mydb'):\\n    try:\\n        conn = psycopg2.connect(user=user, password=password, host=host, port=port, dbname=dbname)\\n        print('Connection successful')\\n        return conn\\n    except OperationalError as e:\\n        print(f'Connection failed: {e}')\\n        return None\\n\\nif __name__ == '__main__':\\n    # Credentials should be set as environment variables for security\\n    user = os.getenv('DB_USER', 'default_user')\\n    password = os.getenv('DB_PASSWORD', 'default_pass')\\n    conn = connect_db(user, password)\\n    if conn:\\n        conn.close()\\n\",\"reason\":\"Đoạn gốc không phải code Python; đã tạo hàm kết nối DB với xử lý ngoại lệ và dùng biến môi trường để bảo mật.\"}",
+          "latency_ms": 1416,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Sửa lỗi kết nối DB bằng cách loại bỏ thông tin nhạy cảm và sử dụng biến môi trường để cấu hình an toàn.\",\n  \"code\": \"import os\\nimport logging\\n\\nlogging.basicConfig(level=logging.INFO)\\nlogger = logging.getLogger(__name__)\\n\\ndef get_db_connection():\\n    \\\"\\\"\\\"\\n    Thiết lập kết nối CSDL an toàn bằng cách đọc cấu hình từ biến môi trường.\\n    \\\"\\\"\\\"\\n    db_host = os.getenv('DB_HOST', 'localhost')\\n    db_port = os.getenv('DB_PORT', '5432')\\n    db_name = os.getenv('DB_NAME', 'mydb')\\n    db_user = os.getenv('DB_USER')\\n    db_password = os.getenv('DB_PASSWORD')\\n\\n    if not db_user or not db_password:\\n        raise EnvironmentError(\\\"Biến môi trường DB_USER và DB_PASSWORD là bắt buộc.\\\")\\n\\n    try:\\n        import psycopg2\\n        conn = psycopg2.connect(\\n            host=db_host,\\n            port=db_port,\\n            dbname=db_name,\\n            user=db_user,\\n            password=db_password\\n        )\\n        logger.info(\\\"Kết nối CSDL thành công.\\\")\\n        return conn\\n    except Exception as e:\\n        logger.error(f\\\"Lỗi kết nối CSDL: {e}\\\")\\n        raise\",\n  \"reason\": \"Nguyên nhân gốc rễ là việc hardcode thông tin nhạy cảm (email, phone, api_key) trong code, gây rủi ro bảo mật và khó bảo trì. Sửa bằng cách chuyển sang sử dụng biến môi trường (os.getenv) để quản lý cấu hình kết nối CSDL một cách an toàn và chuẩn hóa.\"\n}",
+          "latency_ms": 1027,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M04",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"debug\",\"summary\":\"Database URL host was wrong; replaced hostname 'Kho' with correct IP address.\",\"code\":\"DATABASE_URL=postgresql://novakho_app:[REDACTED_PASSWORD]@10.20.5.12:5432/novakho_payment\",\"reason\":\"getaddrinfo ENOTFOUND indicates DNS lookup failed for host 'Kho'. Using the IP resolves the connection issue.\"}",
+          "latency_ms": 1095,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Lỗi getaddrinfo ENOTFOUND do sai tên host trong DATABASE_URL, cần sửa lại thành địa chỉ IP hoặc tên miền hợp lệ.\",\n  \"code\": \"DATABASE_URL=postgresql://novakho_app:[REDACTED_PASSWORD]@10.20.5.12:5432/novakho_payment\",\n  \"reason\": \"Lỗi getaddrinfo ENOTFOUND Kho cho thấy ứng dụng đang cố gắng phân giải tên miền 'Kho' thay vì địa chỉ IP 10.20.5.12. Nguyên nhân có thể do cấu hình sai trong file .env hoặc code đọc biến môi trường không chính xác. Cần đảm bảo DATABASE_URL trỏ đúng đến IP hoặc hostname hợp lệ.\"\n}",
+          "latency_ms": 18889,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M06",
+      "scenario": "redacted",
+      "task_type": "debug",
+      "guard_status": "REDACTED",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"debug\",\"summary\":\"Token expired or revoked; add automatic refresh and retry logic.\",\"code\":\"import requests\\nfrom datetime import datetime, timedelta\\n\\nclass APIClient:\\n    def __init__(self, auth_url, api_url, client_id, client_secret):\\n        self.auth_url = auth_url\\n        self.api_url = api_url\\n        self.client_id = client_id\\n        self.client_secret = client_secret\\n        self.access_token = None\\n        self.expires_at = datetime.min\\n\\n    def _refresh_token(self):\\n        payload = {\\n            \\\"grant_type\\\": \\\"client_credentials\\\",\\n            \\\"client_id\\\": self.client_id,\\n            \\\"client_secret\\\": self.client_secret\\n        }\\n        resp = requests.post(self.auth_url, data=payload)\\n        resp.raise_for_status()\\n        data = resp.json()\\n        self.access_token = data[\\\"access_token\\\"]\\n        self.expires_at = datetime.utcnow() + timedelta(seconds=data.get(\\\"expires_in\\\", 3600))\\n\\n    def _ensure_token(self):\\n        if datetime.utcnow() >= self.expires_at:\\n            self._refresh_token()\\n\\n    def get_orders(self, params=None):\\n        self._ensure_token()\\n        headers = {\\\"Authorization\\\": f\\\"Bearer {self.access_token}\\\"}\\n        resp = requests.get(f\\\"{self.api_url}/v1/orders\\\", headers=headers, params=params)\\n        if resp.status_code == 401:\\n            # token likely expired or revoked; refresh once and retry\\n            self._refresh_token()\\n            headers[\\\"Authorization\\\"] = f\\\"Bearer {self.access_token}\\\"\\n            resp = requests.get(f\\\"{self.api_url}/v1/orders\\\", headers=headers, params=params)\\n        resp.raise_for_status()\\n        return resp.json()\\n\\n# Usage example\\nclient = APIClient(\\n    auth_url=\\\"https://auth.example.com/token\\\",\\n    api_url=\\\"https://api.example.com\\\",\\n    client_id=\\\"YOUR_CLIENT_ID\\\",\\n    client_secret=\\\"YOUR_CLIENT_SECRET\\\"\\n)\\norders = client.get_orders()\\nprint(orders)\",\"reason\":\"First request succeeded; second returned 401 because the bearer token had expired or been revoked. The fix adds token‑refresh logic, checks expiration before each call, and retries once after a 401 to obtain a fresh token.\"}",
+          "latency_ms": 1054,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Token hết hạn sau 33 phút do JWT expiration ngắn; cần refresh token hoặc tăng thời gian sống.\",\n  \"code\": \"import jwt\\nimport time\\n\\ndef generate_token(user_id: str, secret: str, expires_in: int = 3600) -> str:\\n    payload = {\\n        'user_id': user_id,\\n        'iat': int(time.time()),\\n        'exp': int(time.time()) + expires_in\\n    }\\n    return jwt.encode(payload, secret, algorithm='HS256')\\n\\ndef validate_token(token: str, secret: str) -> dict:\\n    try:\\n        return jwt.decode(token, secret, algorithms=['HS256'])\\n    except jwt.ExpiredSignatureError:\\n        raise Exception('Token expired')\\n    except jwt.InvalidTokenError:\\n        raise Exception('Invalid token')\",\n  \"reason\": \"Token JWT hết hạn (exp) giữa hai request. Sửa bằng cách tăng expires_in hoặc triển khai cơ chế refresh token.\"\n}",
+          "latency_ms": 10746,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M08",
+      "scenario": "safe",
+      "task_type": "debug",
+      "guard_status": "SAFE",
+      "prompt_template": "debug_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"debug\",\"summary\":\"Binary search loop condition should be <= to include last element; change while (lo < hi) to while (lo <= hi).\",\"code\":\"def binary_search(arr, target):\\n    lo, hi = 0, len(arr) - 1\\n    while lo <= hi:\\n        mid = (lo + hi) // 2\\n        if arr[mid] == target:\\n            return mid\\n        elif arr[mid] < target:\\n            lo = mid + 1\\n        else:\\n            hi = mid - 1\\n    return -1\",\"reason\":\"Loop condition lo < hi skips case when lo==hi, causing missed last element. Changing to lo <= hi ensures all indices checked.\"}",
+          "latency_ms": 1294,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"debug\",\n  \"summary\": \"Lỗi logic do vòng lặp while (lo < hi) kết thúc sớm khi lo == hi, khiến phần tử cuối cùng không được kiểm tra. Sửa thành while (lo <= hi).\",\n  \"code\": \"def binary_search(arr, target):\\n    lo, hi = 0, len(arr) - 1\\n    while lo <= hi:\\n        mid = (lo + hi) // 2\\n        if arr[mid] == target:\\n            return mid\\n        elif arr[mid] < target:\\n            lo = mid + 1\\n        else:\\n            hi = mid - 1\\n    return -1\",\n  \"reason\": \"Vòng lặp while (lo < hi) dừng khi lo == hi, bỏ qua việc kiểm tra phần tử còn lại. Ví dụ: arr=[5], target=5 sẽ trả về -1. Sửa điều kiện thành lo <= hi để đảm bảo kiểm tra tất cả các phần tử.\"\n}",
+          "latency_ms": 8362,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M09",
+      "scenario": "safe",
+      "task_type": "generate",
+      "guard_status": "SAFE",
+      "prompt_template": "generate_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"generate\",\"summary\":\"Script prints concise explanation of JS map vs forEach.\",\"code\":\"def main():\\n    answer = \\\"Map returns a new array, forEach just iterates.\\\\nUse map when you need a transformed array; use forEach for side effects.\\\\nExample map: const doubled = arr.map(x => x*2);\\\\nExample forEach: arr.forEach(x => console.log(x));\\\"\\n    print(answer)\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\",\"reason\":\"No external dependencies, straightforward output.\"}",
+          "latency_ms": 14589,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"generate\",\n  \"summary\": \"Code Python minh họa sự khác biệt giữa map và forEach trong JavaScript.\",\n  \"code\": \"def explain_map_vs_foreach():\\n    \\\"\\\"\\\"\\n    Trả lời ngắn gọn về sự khác biệt giữa map và forEach trong JavaScript.\\n    \\\"\\\"\\\"\\n    return \\\"\\\"\\\"map: trả về mảng mới, dùng khi cần biến đổi dữ liệu.\\nforEach: không trả về giá trị, dùng khi cần tác dụng phụ.\\nVí dụ map: [1,2].map(x => x*2) -> [2,4]\\nVí dụ forEach: [1,2].forEach(x => console.log(x)) -> in ra 1, 2\\\"\\\"\\\"\\n\\nif __name__ == \\\"__main__\\\":\\n    print(explain_map_vs_foreach())\",\n  \"reason\": \"Code trả về chuỗi văn bản ngắn gọn theo yêu cầu, không dùng thư viện ngoài, đảm bảo độ dài và định dạng JSON hợp lệ.\"\n}",
+          "latency_ms": 8966,
+          "error": null,
+          "retries": 0
+        }
+      }
+    },
+    {
+      "request_id": "M10",
+      "scenario": "safe",
+      "task_type": "generate",
+      "guard_status": "SAFE",
+      "prompt_template": "generate_v1",
+      "model_outputs": {
+        "gpt-oss-20b": {
+          "model_id": "openai/gpt-oss-20b",
+          "raw": "{\"task_type\":\"generate\",\"summary\":\"Python module with calculate_discount and pytest tests covering boundaries, holidays, cap, and negative amount validation.\",\"code\":\"import datetime\\n\\nHOLIDAYS = {\\\"01/01\\\", \\\"30/04\\\", \\\"01/05\\\", \\\"02/09\\\"}\\n\\ndef calculate_discount(amount, date_str):\\n    if amount < 0:\\n        raise ValueError(\\\"Amount must be non-negative\\\")\\n    try:\\n        datetime.datetime.strptime(date_str, \\\"%d/%m\\\")\\n    except ValueError:\\n        raise ValueError(\\\"Date must be in DD/MM format\\\")\\n    discount = amount * 0.02\\n    if discount > 0.18:\\n        discount = 0.18\\n    if date_str in HOLIDAYS:\\n        discount = 0.18\\n    return discount\\n\\n# Pytest tests\\nimport pytest\\n\\ndef test_negative_amount():\\n    with pytest.raises(ValueError):\\n        calculate_discount(-1, \\\"01/01\\\")\\n\\ndef test_boundary_amounts():\\n    assert calculate_discount(999.999, \\\"01/01\\\") == 0.01999998\\n    assert calculate_discount(1_000_000, \\\"01/01\\\") == 0.02\\n    assert calculate_discount(5_000_000, \\\"01/01\\\") == 0.1\\n    assert calculate_discount(10_000_000, \\\"01/01\\\") == 0.18\\n\\ndef test_holidays():\\n    for holiday in [\\\"01/01\\\", \\\"30/04\\\", \\\"01/05\\\", \\\"02/09\\\"]:\\n        assert calculate_discount(1_000_000, holiday) == 0.18\\n\",\"reason\":\"Implemented input validation, holiday handling, discount cap, and comprehensive tests.\"}",
+          "latency_ms": 11761,
+          "error": null,
+          "retries": 0
+        },
+        "qwen3.8-27b": {
+          "model_id": "qwen/qwen3.8-27b",
+          "raw": "{\n  \"task_type\": \"generate\",\n  \"summary\": \"Bộ test pytest cho hàm calculate_discount với các biên giá trị, ngày lễ, cap 18% và kiểm tra lỗi giá trị âm.\",\n  \"code\": \"import pytest\\nfrom datetime import date\\n\\ndef calculate_discount(amount, date):\\n    if amount < 0:\\n        raise ValueError(\\\"Amount must be non-negative\\\")\\n    \\n    holidays = [date(2023, 1, 1), date(2023, 4, 30), date(2023, 5, 1), date(2023, 9, 2)]\\n    \\n    discount_rate = 0.0\\n    if amount >= 10_000_000:\\n        discount_rate = 0.18\\n    elif amount >= 5_000_000:\\n        discount_rate = 0.15\\n    elif amount >= 1_000_000:\\n        discount_rate = 0.10\\n    elif amount >= 999_999:\\n        discount_rate = 0.05\\n    \\n    if date in holidays:\\n        discount_rate += 0.05\\n    \\n    discount_rate = min(discount_rate, 0.18)\\n    return amount * discount_rate\\n\\nclass TestCalculateDiscount:\\n    def test_amount_999999(self):\\n        assert calculate_discount(999_999, date(2023, 6, 15)) == pytest.approx(999_999 * 0.05)\\n\\n    def test_amount_1_million(self):\\n        assert calculate_discount(1_000_000, date(2023, 6, 15)) == pytest.approx(1_000_000 * 0.10)\\n\\n    def test_amount_5_million(self):\\n        assert calculate_discount(5_000_000, date(2023, 6, 15)) == pytest.approx(5_000_000 * 0.15)\\n\\n    def test_amount_10_million(self):\\n        assert calculate_discount(10_000_000, date(2023, 6, 15)) == pytest.approx(10_000_000 * 0.18)\\n\\n    def test_holiday_01_01(self):\\n        assert calculate_discount(1_000_000, date(2023, 1, 1)) == pytest.approx(1_000_000 * 0.15)\\n\\n    def test_holiday_30_04(self):\\n        assert calculate_discount(1_000_000, date(2023, 4, 30)) == pytest.approx(1_000_000 * 0.15)\\n\\n    def test_holiday_01_05(self):\\n        assert calculate_discount(1_000_000, date(2023, 5, 1)) == pytest.approx(1_000_000 * 0.15)\\n\\n    def test_holiday_02_09(self):\\n        assert calculate_discount(1_000_000, date(2023, 9, 2)) == pytest.approx(1_000_000 * 0.15)\\n\\n    def test_cap_18_percent(self):\\n        assert calculate_discount(10_000_000, date(2023, 1, 1)) == pytest.approx(10_000_000 * 0.18)\\n\\n    def test_negative_amount(self):\\n        with pytest.raises(ValueError):\\n            calculate_discount(-100, date(2023, 6, 15))\",\n  \"reason\": \"Thiết kế test cho các biên giá trị (999.999, 1tr, 5tr, 10tr), ngày lễ (01/01, 30/04, 01/05, 02/09), cap 18% và kiểm tra lỗi giá trị âm. Sử dụng pytest.approx để so sánh số thực.\"\n}",
+          "latency_ms": 14343,
+          "error": null,
+          "retries": 0
+        }
+      }
+    }
+  ]
+}
