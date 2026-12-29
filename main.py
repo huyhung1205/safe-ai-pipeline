@@ -88,7 +88,8 @@ def _validate_with_retry(
     ):
         retries += 1
         print(
-            f"    -> [{short_name}] JSON invalid ({len(validation['errors'])} errors), retrying ({retries}/{MAX_VALIDATION_RETRIES})...",
+            f"    -> [{short_name}] JSON invalid ({len(validation['errors'])} errors): "
+            f"{validation['errors']} | retrying ({retries}/{MAX_VALIDATION_RETRIES})...",
             flush=True,
         )
         retry_prompt = _build_retry_prompt(prompt_rendered, validation["errors"])

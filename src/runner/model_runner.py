@@ -15,6 +15,15 @@ def _extract_text(data: dict[str, Any]) -> str:
     """Lấy text phản hồi từ JSON trả về của LM Studio /api/v1/chat."""
     # Trường hợp native response dạng {"output": [{"type": "message", "content": "..."}]}
     if isinstance(data.get("output"), list):
+        # Ưu tiên chỉ lấy phần trả lời chính (type="message"), bỏ qua block nháp "reasoning".
+        message_parts = [
+            str(item["content"])
+            for item in data["output"]
+            if isinstance(item, dict) and item.get("type") == "message" and "content" in item
+        ]
+        if message_parts:
+            return "\n".join(message_parts).strip()
+
         parts = []
         for item in data["output"]:
             if isinstance(item, dict) and "content" in item:
@@ -44,7 +53,7 @@ def call_model(
     model_id: str,
     prompt: str,
     system_prompt: str = "You are a concise coding assistant. Return ONLY valid JSON.",
-    timeout: int = 120,
+    timeout: int = 180,
 ) -> dict[str, Any]:
     payload = {
         "model": model_id,
