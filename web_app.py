@@ -597,20 +597,21 @@ class PipelineWebHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
-        if path in ("/", "/index.html"):
+        if path in ("/api/health", "/api/health/"):
+            self._send_json(200, {"status": "ok"})
+            return
+        # Khi Vercel rewrite "/" -> "/api/index", self.path có thể là "/api/index".
+        if path in ("/", "/index.html", "/api/index", "/api/index/"):
             if not INDEX_HTML_PATH.is_file():
                 self._send_json(404, {"error": "templates/index.html not found"})
                 return
             self._send_html(200, INDEX_HTML_PATH.read_text(encoding="utf-8"))
             return
-        if path == "/api/health":
-            self._send_json(200, {"status": "ok"})
-            return
         self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
-        if path != "/api/run":
+        if path not in ("/api/run", "/api/run/", "/api/index", "/api/index/"):
             self._send_json(404, {"error": "Not found"})
             return
 
