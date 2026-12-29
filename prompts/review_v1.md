@@ -12,15 +12,16 @@ Bạn nhận được một đoạn code hoặc yêu cầu review đã được 
 
 ## Task
 1. Review kỹ logic nghiệp vụ, các điều kiện biên, xử lý ngoại lệ và rủi ro bảo mật trong `<code_snippet>`.
-2. Nếu cần cải thiện, cung cấp đoạn code Python đã tối ưu; nếu code đã ổn, có thể để trường `code` rỗng.
+2. Đề xuất đoạn code Python đã cải thiện (hoặc giữ nguyên đoạn code/ví dụ minh họa ngắn; trường `code` không được rỗng).
 3. CHỈ trả về **một đối tượng JSON hợp lệ duy nhất**.
 4. KHÔNG bọc trong markdown code block (không dùng ```` ```json ```` hoặc ```` ``` ````).
 5. KHÔNG thêm bất kỳ lời giải thích, tiêu đề hay văn bản nào bên ngoài JSON.
+6. Giới hạn độ dài bắt buộc theo schema: `summary` từ 5–300 ký tự, `code` từ 1–10000 ký tự, `reason` từ 5–500 ký tự (viết súc tích, không vượt quá giới hạn).
 
 Định dạng JSON bắt buộc:
 {
   "task_type": "review",
-  "summary": "Tóm tắt ngắn gọn 1 câu kết quả review",
-  "code": "Đoạn code Python sau khi cải thiện (hoặc chuỗi rỗng nếu không cần)",
-  "reason": "Giải thích ngắn gọn các vấn đề phát hiện và lý do đề xuất"
+  "summary": "Tóm tắt ngắn gọn 1 câu kết quả review (5–300 ký tự)",
+  "code": "Đoạn code Python sau khi cải thiện hoặc giữ nguyên code mẫu (bắt buộc >= 1 ký tự, tối đa 10000 ký tự)",
+  "reason": "Giải thích ngắn gọn các vấn đề phát hiện và lý do đề xuất (5–500 ký tự)"
 }

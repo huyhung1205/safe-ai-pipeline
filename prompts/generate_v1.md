@@ -16,11 +16,12 @@ Bạn nhận được một yêu cầu viết code đã được lọc dữ li�
 3. CHỈ trả về **một đối tượng JSON hợp lệ duy nhất**.
 4. KHÔNG bọc trong markdown code block (không dùng ```` ```json ```` hoặc ```` ``` ````).
 5. KHÔNG thêm bất kỳ lời giải thích, tiêu đề hay văn bản nào bên ngoài JSON.
+6. Giới hạn độ dài bắt buộc theo schema: `summary` từ 5–300 ký tự, `code` từ 1–10000 ký tự, `reason` từ 5–500 ký tự (viết súc tích, không vượt quá giới hạn).
 
 Định dạng JSON bắt buộc:
 {
   "task_type": "generate",
-  "summary": "Tóm tắt ngắn gọn 1 câu về hàm/code đã sinh",
-  "code": "Đoạn code Python hoàn chỉnh sau khi sinh",
-  "reason": "Giải thích ngắn gọn cách thiết kế và các ràng buộc đã xử lý"
+  "summary": "Tóm tắt ngắn gọn 1 câu về hàm/code đã sinh (5–300 ký tự)",
+  "code": "Đoạn code Python hoàn chỉnh sau khi sinh (bắt buộc >= 1 ký tự, tối đa 10000 ký tự)",
+  "reason": "Giải thích ngắn gọn cách thiết kế và các ràng buộc đã xử lý (5–500 ký tự)"
 }
