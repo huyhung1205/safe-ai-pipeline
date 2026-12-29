@@ -40,6 +40,7 @@ SANDBOX_TIMEOUT_SEC = 3
 _NON_PYTHON_SQL_RE = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER)\b", re.IGNORECASE)
 _ENV_LINE_RE = re.compile(r"^\s*[A-Z][A-Z0-9_]*\s*=\s*\S+", re.MULTILINE)
 _PYTHON_DEF_RE = re.compile(r"^\s*(?:def|class|import|from)\s+\w+", re.MULTILINE)
+_PYTEST_CODE_RE = re.compile(r"(?m)^\s*(?:import\s+pytest|from\s+pytest\b|def\s+test_)")
 
 _SANDBOX_RUNNER = r"""
 import json
@@ -199,8 +200,12 @@ def _run_discount_sandbox(code: str) -> tuple[bool, str]:
 
 
 def _is_discount_task(raw_input: str, code: str) -> bool:
+    # Nếu code có định nghĩa hàm calculate_discount -> LUÔN chấm thật trong discount_sandbox.
     if "def calculate_discount" in code:
         return True
+    # Nếu chỉ là file test pytest (vd: M10, không định nghĩa calculate_discount) -> check cú pháp Python.
+    if _PYTEST_CODE_RE.search(code):
+        return False
     return "calculate_discount" in raw_input.lower() and bool(_PYTHON_DEF_RE.search(code))
 
 
