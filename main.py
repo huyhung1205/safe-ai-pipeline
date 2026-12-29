@@ -4,7 +4,7 @@ Luồng 8 bước:
   1. Guard (A): check_input(raw_input)
   2. Redact (A): classify_and_redact(raw_input) -> BLOCKED thì dừng ngay, không gọi LLM
   3–4. Prompt Builder (B): build_prompt(task_type, sanitized_input)
-  5. Model Runner (B): run_models(prompt_rendered) -> gemma-4 & qwen-3.5
+  5. Model Runner (API): run_api_model(prompt_rendered) -> OpenAI-compatible Cloud LLM API
   6. JSON Validator (C): validate_output(raw_text) + retry tối đa 1 lần nếu lỗi JSON
   7. QA Gate (C): evaluate_qa(validation_result, logic_passed) -> Accept / Fix / Reject
   8. Audit Log (A): log_audit(record) -> reports/audit_log.jsonl
@@ -31,7 +31,7 @@ from src.prompt.builder import build_prompt
 from src.qa.logic_checker import evaluate_code_logic
 from src.qa.qa_gate import evaluate_qa
 from src.redact.redactor import BLOCKED, classify_and_redact
-from src.runner.model_runner import MODELS, call_model
+from src.runner.api_runner import call_api_model, get_api_config
 from src.validator.json_validator import validate_output
 
 SAMPLES_PATH = Path("samples/s4_samples.json")
@@ -40,9 +40,9 @@ AUDIT_LOG_PATH = REPORTS_DIR / "audit_log.jsonl"
 MAX_VALIDATION_RETRIES = 1
 
 DEFAULT_ATTRIBUTION = {
-    "tool": "Safe AI Pipeline (LM Studio local)",
+    "tool": "Safe AI Pipeline (Cloud LLM API)",
     "purpose": "End-to-end coding assistant pipeline with guard, redaction, schema validation and QA gate",
-    "ai_part": "Generated model responses via gemma-4 and qwen-3.5",
+    "ai_part": "Generated model response via OpenAI-compatible API runner",
     "human_part": "Pipeline architecture, security review, QA integration and final verification",
 }
 
@@ -74,13 +74,13 @@ def _validate_with_retry(
     prompt_rendered: str,
     model_output: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], int]:
-    """Validate output của 1 model; retry tối đa MAX_VALIDATION_RETRIES lần nếu lỗi JSON."""
+    """Validate output của 1 model API; retry tối đa MAX_VALIDATION_RETRIES lần nếu lỗi JSON."""
     current_output = dict(model_output)
     raw_text = current_output.get("raw", "")
     validation = validate_output(raw_text)
     retries = 0
 
-    # Chỉ retry khi model thực sự phản hồi (không retry nếu lỗi kết nối/HTTP và raw rỗng)
+    # Chỉ retry khi model thực sự phản hồi (không retry nếu thiếu key / lỗi kết nối / HTTP và raw rỗng)
     while (
         not validation["valid"]
         and retries < MAX_VALIDATION_RETRIES
@@ -93,7 +93,7 @@ def _validate_with_retry(
             flush=True,
         )
         retry_prompt = _build_retry_prompt(prompt_rendered, validation["errors"])
-        retry_output = call_model(model_id=model_id, prompt=retry_prompt)
+        retry_output = call_api_model(model_id=model_id, prompt=retry_prompt)
         total_latency = int(current_output.get("latency_ms", 0)) + int(
             retry_output.get("latency_ms", 0)
         )
@@ -240,8 +240,10 @@ def run_pipeline(
         item["request_id"]: {} for item in prepared_samples
     }
 
+    _, _, active_models = get_api_config()
+
     if prepared_samples:
-        for short_name, model_id in MODELS.items():
+        for short_name, model_id in active_models.items():
             print(
                 f"\n=== Model pass: {short_name} ({model_id}) — {len(prepared_samples)} prompt(s) ===",
                 flush=True,
@@ -254,10 +256,10 @@ def run_pipeline(
                 prompt_template = item["prompt_template"]
                 prompt_rendered = item["prompt_rendered"]
 
-                # Step 5: Model Runner (B)
-                raw_out = call_model(model_id=model_id, prompt=prompt_rendered)
+                # Step 5: Model Runner (API)
+                raw_out = call_api_model(model_id=model_id, prompt=prompt_rendered)
 
-                # Step 6: JSON Validator (C) + retry <= 1 ngay khi model còn đang load
+                # Step 6: JSON Validator (C) + retry <= 1
                 final_output, val_res, retries = _validate_with_retry(
                     short_name=short_name,
                     model_id=model_id,
@@ -319,6 +321,8 @@ def run_pipeline(
                     print(f"  logic_check  : {logic_mode} ({logic_detail})", flush=True)
                     print(f"  decision     : {qa_res['decision']}", flush=True)
                     print(f"  latency_ms   : {final_output.get('latency_ms', 0)}", flush=True)
+                    if final_output.get("error"):
+                        print(f"  error        : {final_output['error']}", flush=True)
                     if val_res["valid"] and isinstance(val_res["parsed"], dict):
                         parsed = val_res["parsed"]
                         print(f"  summary      : {parsed.get('summary', '')}", flush=True)
@@ -379,7 +383,7 @@ def run_pipeline(
             if is_custom
             else f"python main.py --scenario {scenario}"
         ),
-        "models": MODELS,
+        "models": active_models,
         "total_llm_requests": len(model_comparison_results),
         "results": model_comparison_results,
     }
@@ -404,16 +408,23 @@ def run_pipeline(
         "results": qa_results,
     }
 
-    _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
-    _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
-    _write_json(REPORTS_DIR / "json_validation.json", validation_report)
-    _write_json(REPORTS_DIR / "qa_log.json", qa_report)
+    if not is_custom:
+        _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
+        _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
+        _write_json(REPORTS_DIR / "json_validation.json", validation_report)
+        _write_json(REPORTS_DIR / "qa_log.json", qa_report)
 
-    print(
-        f"\nDone! Reports exported to {REPORTS_DIR}/ "
-        f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
-        flush=True,
-    )
+        print(
+            f"\nDone! Reports exported to {REPORTS_DIR}/ "
+            f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
+            flush=True,
+        )
+    else:
+        print(
+            f"\nDone! Custom input logged to {AUDIT_LOG_PATH} "
+            "(4 JSON evidence files in reports/ were NOT overwritten).",
+            flush=True,
+        )
     return {
         "redaction": redaction_report,
         "model_comparison": model_comparison_report,
