@@ -408,23 +408,16 @@ def run_pipeline(
         "results": qa_results,
     }
 
-    if not is_custom:
-        _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
-        _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
-        _write_json(REPORTS_DIR / "json_validation.json", validation_report)
-        _write_json(REPORTS_DIR / "qa_log.json", qa_report)
+    _write_json(REPORTS_DIR / "redaction_log.json", redaction_report)
+    _write_json(REPORTS_DIR / "model_comparison.json", model_comparison_report)
+    _write_json(REPORTS_DIR / "json_validation.json", validation_report)
+    _write_json(REPORTS_DIR / "qa_log.json", qa_report)
 
-        print(
-            f"\nDone! Reports exported to {REPORTS_DIR}/ "
-            f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
-            flush=True,
-        )
-    else:
-        print(
-            f"\nDone! Custom input logged to {AUDIT_LOG_PATH} "
-            "(4 JSON evidence files in reports/ were NOT overwritten).",
-            flush=True,
-        )
+    print(
+        f"\nDone! Reports exported to {REPORTS_DIR}/ "
+        f"(samples={len(samples)}, llm_requests={len(model_comparison_results)})",
+        flush=True,
+    )
     return {
         "redaction": redaction_report,
         "model_comparison": model_comparison_report,
