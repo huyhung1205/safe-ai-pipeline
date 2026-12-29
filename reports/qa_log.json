@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T02:46:58+00:00",
+  "generated_at": "2026-12-29T03:35:03+00:00",
   "generated_by": "python main.py --scenario all",
   "logic_check_engine": "src.qa.logic_checker",
   "results": [
@@ -13,7 +13,7 @@
           "logic": "FAIL",
           "decision": "Fix",
           "logic_check_mode": "discount_sandbox",
-          "logic_detail": "runtime error on load: NameError: name '__name__' is not defined"
+          "logic_detail": "case (0, '15/06') raised TypeError: date must be datetime.date"
         },
         "qwen3.8-27b": {
           "syntax": "PASS",
@@ -156,11 +156,11 @@
       "prompt_template": "generate_v1",
       "results": {
         "gpt-oss-20b": {
-          "syntax": "PASS",
+          "syntax": "FAIL",
           "logic": "FAIL",
-          "decision": "Fix",
-          "logic_check_mode": "discount_sandbox",
-          "logic_detail": "blocked import: pytest"
+          "decision": "Reject",
+          "logic_check_mode": "skipped_invalid_json",
+          "logic_detail": "JSON validation failed"
         },
         "qwen3.8-27b": {
           "syntax": "PASS",
